@@ -66,14 +66,15 @@ class ComunicadoForm(ModeloFormularioBootstrap):
 
 
 class AjustesComunicadosForm(ModeloFormularioBootstrap):
-    """Días sin leer antes del recordatorio automático (#120)."""
+    """Cada cuántos días se repite el recordatorio automático de lectura (#120, #149)."""
 
     class Meta:
         model = AjustesComunicados
         fields = ["dias_recordatorio"]
-        labels = {"dias_recordatorio": "Recordar a los días sin leer"}
+        labels = {"dias_recordatorio": "Recordar cada (días)"}
         widgets = {"dias_recordatorio": forms.NumberInput(attrs={"min": 1, "max": 30, "inputmode": "numeric"})}
         help_texts = {
-            "dias_recordatorio": "Si un residente no ha leído un comunicado vigente después de estos días, recibe un "
-                                 "recordatorio por la campana y por correo, una sola vez. Entre 1 y 30; por defecto 3.",
+            "dias_recordatorio": "Cada cuántos días se recuerda un comunicado vigente a quien no lo ha leído, por la "
+                                 "campana y por correo. Con 3: los días 3, 6, 9… desde la publicación, hasta que lo "
+                                 "lea o pasen 30 días. Entre 1 y 30; por defecto 3.",
         }

@@ -27,6 +27,7 @@ Seguimiento de lectura (Issue #120, RQ-04):
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
+from django.db.models import Count, Max
 from django.urls import reverse
 
 from apps.condominios.models import Membresia, Residente, Unidad
@@ -164,6 +165,14 @@ class Comunicado(Sujeto, models.Model):
             unidades.append(r.unidad)
         return list(filas.values())
 
+    def recordatorios_por_residente(self):
+        """
+        {usuario_id: (cantidad, fecha del último)} de los recordatorios de lectura enviados (#149).
+        Una sola consulta agregada para todo el comunicado.
+        """
+        filas = self.recordatorios.values("usuario_id").annotate(cantidad=Count("pk"), ultimo=Max("enviado"))
+        return {f["usuario_id"]: (f["cantidad"], f["ultimo"]) for f in filas}
+
     def destinatarios(self):
         """Usuarios que deben recibir el comunicado: residentes del condominio o del edificio."""
         residentes = Residente.objects.filter(activo=True, unidad__edificio__condominio=self.condominio)
@@ -238,21 +247,25 @@ class AjustesComunicados(models.Model):
 
 class RecordatorioComunicado(models.Model):
     """
-    Constancia de un recordatorio de lectura ya enviado (#120): uno por comunicado y persona.
-    Así el comando enviar_recordatorios_comunicados no repite avisos aunque corra varias veces.
+    Constancia de un recordatorio de lectura ya enviado (#120): uno por comunicado, persona y
+    número. `numero` (#149): 1 el del día N, 2 el del día 2N, etc. Así el comando
+    enviar_recordatorios_comunicados no repite un recordatorio aunque corra varias veces.
     """
 
     comunicado = models.ForeignKey("Comunicado", on_delete=models.CASCADE, related_name="recordatorios")
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="recordatorios_comunicados"
     )
+    numero = models.PositiveSmallIntegerField("número de recordatorio", default=1)
     enviado = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "recordatorio de comunicado"
         verbose_name_plural = "recordatorios de comunicados"
         constraints = [
-            models.UniqueConstraint(fields=["comunicado", "usuario"], name="uq_recordatorio_comunicado_usuario")
+            models.UniqueConstraint(
+                fields=["comunicado", "usuario", "numero"], name="uq_recordatorio_comunicado_usuario_numero"
+            )
         ]
 
     def __str__(self):

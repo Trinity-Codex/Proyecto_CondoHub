@@ -233,7 +233,9 @@ class LecturasComunicadoView(RolRequeridoMixin, CondominioQuerysetMixin, DetailV
         contexto = super().get_context_data(**kwargs)
         filas = self.object.lecturas_por_residente()
         contexto["confirmaron"] = [f for f in filas if f[2]]
-        contexto["faltan"] = [f for f in filas if not f[2]]
+        # Quien aún no lee, con sus recordatorios (#149): (usuario, unidades, None, cantidad, último).
+        recordatorios = self.object.recordatorios_por_residente()
+        contexto["faltan"] = [(*f, *recordatorios.get(f[0].pk, (0, None))) for f in filas if not f[2]]
         contexto["total"] = len(filas)
         contexto["porcentaje_residentes"], contexto["porcentaje_unidades"] = self.object.porcentajes_de_lectura()
         return contexto

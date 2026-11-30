@@ -1,6 +1,7 @@
 """Pruebas de comunicados (RF09) y su notificación (RF10)."""
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -501,7 +502,7 @@ class SeguimientoLecturaTest(TestCase):
         self.assertEqual(sin_destinatarios.porcentajes_de_lectura(), (None, None))
 
     # Recordatorio --------------------------------------------------------------------
-    def test_recordatorio_una_vez_y_solo_a_quien_no_leyo(self):
+    def test_recordatorio_solo_a_quien_no_leyo(self):
         c = self.comunicado(hace_dias=3)
         self.leer(c, self.e.residente)
         mail.outbox.clear()
@@ -513,7 +514,7 @@ class SeguimientoLecturaTest(TestCase):
         self.assertEqual(mail.outbox[0].subject, "[CondoHub] Recordatorio: Corte de agua")
         self.assertTrue(Notificacion.objects.filter(usuario=self.e.residente_b, titulo="Tienes un comunicado sin leer").exists())
         self.assertFalse(Notificacion.objects.filter(usuario=self.e.comite, titulo="Tienes un comunicado sin leer").exists())
-        # Correrlo otra vez, u otro día dentro de la ventana, no repite.
+        # Correrlo otra vez, o antes de que se cumplan otros N días, no repite (#149).
         self.assertEqual(enviar_recordatorios_comunicados(self.hoy), 0)
         self.assertEqual(enviar_recordatorios_comunicados(self.hoy + timedelta(days=2)), 0)
 
@@ -525,7 +526,7 @@ class SeguimientoLecturaTest(TestCase):
 
     def test_no_recuerda_antes_del_plazo_viejos_vencidos_ni_cuentas_inactivas(self):
         self.comunicado("Reciente", hace_dias=2)
-        self.comunicado("Viejo", hace_dias=20)
+        self.comunicado("Viejo", hace_dias=31)  # pasó el tope de 30 días (#149)
         self.comunicado("Vencido", hace_dias=4, vigente_hasta=self.hoy - timedelta(days=1))
         self.assertEqual(enviar_recordatorios_comunicados(self.hoy), 0)
         c = self.comunicado("Normal", hace_dias=3)
@@ -558,3 +559,95 @@ class SeguimientoLecturaTest(TestCase):
         self.client.post(url, {"dias_recordatorio": "7"})
         self.assertEqual(AjustesComunicados.dias_de(self.e.condominio), 7)
         self.assertEqual(AjustesComunicados.dias_de(self.e.ajeno), 3)
+
+
+class RepetirRecordatorioLecturaTest(TestCase):
+    """
+    Recordatorio de lectura cada N días (#149), con fechas fijas: el comunicado se publica el
+    1 de marzo de 2026 a mediodía, hora local. Destinatarios: residente (A101) y residente_b (B101).
+    """
+
+    PUBLICADO = date(2026, 3, 1)
+
+    def setUp(self):
+        self.e = crear_escenario()
+        self.c = Comunicado.objects.create(
+            condominio=self.e.condominio, autor=self.e.administrador, titulo="Asamblea", contenido="x"
+        )
+        mediodia = timezone.make_aware(datetime.combine(self.PUBLICADO, time(12)))
+        Comunicado.objects.filter(pk=self.c.pk).update(fecha_publicacion=mediodia)
+
+    def enviar(self, dias_despues):
+        with self.captureOnCommitCallbacks(execute=True):
+            return enviar_recordatorios_comunicados(self.PUBLICADO + timedelta(days=dias_despues))
+
+    def numeros(self, usuario):
+        return list(RecordatorioComunicado.objects.filter(usuario=usuario).order_by("numero").values_list("numero", flat=True))
+
+    def test_se_repite_los_dias_3_6_y_9(self):
+        enviados = {dia: self.enviar(dia) for dia in range(1, 11)}
+        self.assertEqual({dia for dia, n in enviados.items() if n}, {3, 6, 9})
+        self.assertEqual(self.numeros(self.e.residente), [1, 2, 3])
+        self.assertEqual(
+            Notificacion.objects.filter(usuario=self.e.residente, titulo="Tienes un comunicado sin leer").count(), 3
+        )
+
+    def test_con_plazo_5_los_dias_5_10_y_15(self):
+        AjustesComunicados.objects.create(condominio=self.e.condominio, dias_recordatorio=5)
+        enviados = {dia: self.enviar(dia) for dia in range(1, 17)}
+        self.assertEqual({dia for dia, n in enviados.items() if n}, {5, 10, 15})
+
+    def test_dos_corridas_el_mismo_dia_no_duplican(self):
+        self.assertEqual(self.enviar(3), 2)
+        self.assertEqual(self.enviar(3), 0)
+        self.assertEqual(self.numeros(self.e.residente), [1])
+
+    def test_si_no_corrio_el_dia_6_el_7_sale_uno_solo(self):
+        self.enviar(3)
+        self.assertEqual(self.enviar(7), 2)  # uno por persona: el número 2
+        self.assertEqual(self.enviar(8), 0)
+        self.assertEqual(self.numeros(self.e.residente), [1, 2])
+
+    def test_al_leer_no_recibe_mas(self):
+        self.enviar(3)
+        LecturaComunicado.objects.create(comunicado=self.c, usuario=self.e.residente)
+        self.enviar(6)
+        self.assertEqual(self.numeros(self.e.residente), [1])
+        self.assertEqual(self.numeros(self.e.residente_b), [1, 2])
+
+    def test_vencido_o_pasado_el_tope_de_30_dias_no_se_recuerda(self):
+        self.assertEqual(self.enviar(30), 2)  # el día 30 todavía toca (número 10)
+        self.assertEqual(self.enviar(33), 0)  # el 33 ya no
+        Comunicado.objects.filter(pk=self.c.pk).update(vigente_hasta=self.PUBLICADO + timedelta(days=5))
+        RecordatorioComunicado.objects.all().delete()
+        self.assertEqual(self.enviar(6), 0)  # vencido el día 5
+
+    def test_numero_que_toca(self):
+        from .recordatorios import numero_que_toca
+
+        for dias, n, esperado in [(2, 3, None), (3, 3, 1), (5, 3, 1), (6, 3, 2), (30, 3, 10), (31, 3, None), (10, 5, 2)]:
+            with self.subTest(dias=dias, n=n):
+                self.assertEqual(numero_que_toca(dias, n), esperado)
+
+    def test_la_constancia_admite_un_numero_por_recordatorio(self):
+        RecordatorioComunicado.objects.create(comunicado=self.c, usuario=self.e.residente, numero=1)
+        RecordatorioComunicado.objects.create(comunicado=self.c, usuario=self.e.residente, numero=2)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            RecordatorioComunicado.objects.create(comunicado=self.c, usuario=self.e.residente, numero=2)
+
+    def test_el_panel_muestra_cuantos_recordatorios_y_el_ultimo(self):
+        self.enviar(3)
+        self.enviar(6)
+        LecturaComunicado.objects.create(comunicado=self.c, usuario=self.e.residente_b)
+        self.client.force_login(self.e.administrador)
+        respuesta = self.client.get(reverse("comunicados:lecturas", args=[self.c.pk]))
+        (fila,) = respuesta.context["faltan"]
+        self.assertEqual((fila[0], fila[3]), (self.e.residente, 2))
+        self.assertIsNotNone(fila[4])
+        self.assertContains(respuesta, "<th scope=\"col\">Recordatorios</th>", html=True)
+
+    def test_la_ayuda_de_los_ajustes_explica_la_repeticion(self):
+        self.client.force_login(self.e.administrador)
+        respuesta = self.client.get(reverse("comunicados:ajustes"))
+        self.assertContains(respuesta, "Recordar cada (días)")
+        self.assertContains(respuesta, "los días 3, 6, 9")
