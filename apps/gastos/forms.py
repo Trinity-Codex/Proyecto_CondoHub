@@ -254,6 +254,11 @@ class CampoPorcentaje(forms.DecimalField):
         return Decimal("0") if valor is None else valor
 
 
+# Respuesta 7 del cliente (27-nov): la proyección se reajusta con el IPC anual más un 1 %.
+# Solo se usa cuando la URL no trae el parámetro; un campo vaciado a propósito vale 0.
+CRECIMIENTO_POR_DEFECTO = Decimal("1")
+
+
 class ProyeccionForm(FormularioBootstrap):
     """
     Parámetros de la proyección anual (RQ-06, #121). Se envían por GET: la URL guarda los
@@ -263,4 +268,7 @@ class ProyeccionForm(FormularioBootstrap):
 
     anio = forms.IntegerField(label="Año base", min_value=2000, max_value=2099)
     ipc = CampoPorcentaje(label="IPC anual (%)", minimo=Decimal("-10"), maximo=Decimal("30"))
-    crecimiento = CampoPorcentaje(label="Crecimiento anual (%)", minimo=Decimal("-50"), maximo=Decimal("50"))
+    crecimiento = CampoPorcentaje(
+        label="Crecimiento anual (%)", minimo=Decimal("-50"), maximo=Decimal("50"),
+        help_text=f"Por defecto {CRECIMIENTO_POR_DEFECTO} %, el que pidió el cliente (IPC anual más 1 %).",
+    )

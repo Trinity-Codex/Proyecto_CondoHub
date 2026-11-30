@@ -43,7 +43,9 @@ from apps.core.permisos import ADMINISTRADOR, COMITE, RESIDENTE, CondominioQuery
 from apps.core.templatetags.condohub import pesos
 
 from .filtros import COLOR_SITUACION, SITUACIONES, ordenar_por_urgencia
-from .forms import EgresoForm, FiltroReporteForm, ItemCobroForm, MovimientoFondoForm, PeriodoForm, ProyeccionForm
+from .forms import (
+    CRECIMIENTO_POR_DEFECTO, EgresoForm, FiltroReporteForm, ItemCobroForm, MovimientoFondoForm, PeriodoForm, ProyeccionForm,
+)
 from .models import Egreso, ItemCobro, MovimientoFondo, PeriodoGasto
 from . import evolucion
 from .fondo import registrar_movimiento, saldo_fondo
@@ -667,6 +669,8 @@ class ProyeccionMixin(RolRequeridoMixin):
         datos = self.request.GET.copy()  # copy(): request.GET no se puede modificar
         if not datos.get("anio"):
             datos["anio"] = str(timezone.localdate().year)  # sin año elegido: el año en curso
+        if "crecimiento" not in datos:
+            datos["crecimiento"] = str(CRECIMIENTO_POR_DEFECTO)
         self.form = ProyeccionForm(datos)
         self.proyeccion = None
         if self.form.is_valid():
