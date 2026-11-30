@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% comment %}
-  «Datos del condominio» (#116, RQ-01). Solo el administrador entra (la vista da 403 al resto).
+  «Datos del condominio» (#116, RQ-01) y datos de pago (#151). Solo el administrador entra (la vista da 403 al resto).
   Las vistas previas usan condominio.url_logo / url_portada: la imagen pasa por la vista
   condominios:imagen, que revisa la sesión y el condominio.
 {% endcomment %}
@@ -54,7 +54,19 @@
         </div>
       </section>
 
-      <div class="d-flex gap-2">
+      {# Datos de pago (#151): los muestra el aviso de cobro (#152). Texto libre, siempre escapado. #}
+      <section class="card mb-3 seccion-formulario" aria-labelledby="seccion-3">
+        <div class="card-body">
+          <h2 class="seccion-titulo" id="seccion-3"><span class="seccion-numero" aria-hidden="true">3</span>Datos de pago</h2>
+          <p class="seccion-intro">Opcional. Aparecen en el aviso de cobro de cada unidad, como en una liquidación de gastos comunes.</p>
+          <div class="row g-3">
+            <div class="col-md-6">{% include "_campo.html" with campo=form.datos_transferencia %}</div>
+            <div class="col-md-6">{% include "_campo.html" with campo=form.mensaje_cobro %}</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="d-flex flex-wrap gap-2">
         <button class="btn btn-primary" type="submit">Guardar</button>
         <a class="btn btn-outline-secondary" href="{% url 'core:inicio' %}">Cancelar</a>
       </div>

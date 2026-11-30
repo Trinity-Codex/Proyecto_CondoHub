@@ -1,5 +1,6 @@
 """Formularios de edificios, unidades y residentes (Issue #10, RF01)."""
 from django import forms
+from django.core.validators import MaxLengthValidator
 from django.utils import timezone
 
 from apps.core.formularios import CampoFecha, FormularioBootstrap, ModeloFormularioBootstrap
@@ -15,11 +16,26 @@ LADO_LOGO = 512
 LADO_PORTADA = 1920
 # Solo JPG y PNG (#116). El servidor lo vuelve a comprobar: `accept` solo filtra el selector.
 ACEPTA_IMAGEN = "image/jpeg,image/png,.jpg,.jpeg,.png"
+# Largo máximo de los datos de pago (#151): suficiente para banco, cuenta, RUT, correo y una nota.
+LARGO_DATOS_PAGO = 1000
+
+
+class TextoLibreField(forms.CharField):
+    """
+    Texto de varias líneas (#151). Los navegadores envían cada salto de línea como CR+LF, pero su
+    contador de `maxlength` lo cuenta como uno: se normaliza a LF ANTES de validar el largo, así el
+    límite del servidor coincide con lo que la persona ve, y el texto se guarda igual en cualquier sistema.
+    """
+
+    def to_python(self, value):
+        valor = super().to_python(value)
+        return valor.replace("\r\n", "\n").replace("\r", "\n") if valor else valor
 
 
 class CondominioDatosForm(ModeloFormularioBootstrap):
     """
     «Datos del condominio» (#116, RQ-01): nombre, dirección, comuna, logo y portada.
+    Datos de pago (#151): datos para transferir y mensaje de la administración, para el aviso de cobro.
     Las imágenes usan FileInput simple (no ClearableFileInput, que enlazaría a la URL pública
     del archivo) y una casilla aparte para quitarlas. La vista guarda y borra los archivos viejos.
     """
@@ -29,14 +45,21 @@ class CondominioDatosForm(ModeloFormularioBootstrap):
 
     class Meta:
         model = Condominio
-        fields = ["nombre", "direccion", "comuna", "logo", "portada"]
-        labels = {"nombre": "Nombre", "direccion": "Dirección", "comuna": "Comuna", "logo": "Logo", "portada": "Portada"}
+        fields = ["nombre", "direccion", "comuna", "logo", "portada", "datos_transferencia", "mensaje_cobro"]
+        field_classes = {"datos_transferencia": TextoLibreField, "mensaje_cobro": TextoLibreField}
+        labels = {
+            "nombre": "Nombre", "direccion": "Dirección", "comuna": "Comuna", "logo": "Logo", "portada": "Portada",
+            "datos_transferencia": "Datos para transferir", "mensaje_cobro": "Mensaje de la administración",
+        }
         widgets = {
             "nombre": forms.TextInput(attrs={"placeholder": "Ej.: Condominio Vista Verde", "autocomplete": "organization"}),
             "direccion": forms.TextInput(attrs={"placeholder": "Ej.: Av. Los Aromos 1234", "autocomplete": "street-address"}),
             "comuna": forms.TextInput(attrs={"placeholder": "Ej.: Maipú"}),
             "logo": forms.FileInput(attrs={"accept": ACEPTA_IMAGEN}),
             "portada": forms.FileInput(attrs={"accept": ACEPTA_IMAGEN}),
+            # maxlength en el navegador; el servidor lo vuelve a validar (ver __init__).
+            "datos_transferencia": forms.Textarea(attrs={"rows": 4, "maxlength": LARGO_DATOS_PAGO}),
+            "mensaje_cobro": forms.Textarea(attrs={"rows": 4, "maxlength": LARGO_DATOS_PAGO}),
         }
         help_texts = {
             "nombre": "Se muestra en grande en todas las pantallas, para saber siempre en qué condominio se trabaja.",
@@ -44,7 +67,18 @@ class CondominioDatosForm(ModeloFormularioBootstrap):
                     "Se ve junto al nombre del condominio.",
             "portada": f"Opcional. JPG o PNG de hasta {TAMANO_MAXIMO // (1024 * 1024)} MB; idealmente apaisada "
                        "(por ejemplo, 1600 × 400). Se ve en el panel de inicio.",
+            "datos_transferencia": "Opcional. Se muestra en el aviso de cobro. Ej.: Banco Ejemplo, cuenta corriente "
+                                   "000000, RUT 11.111.111-1, comprobante a pagos@ejemplo.cl.",
+            "mensaje_cobro": "Opcional. Se muestra en el aviso de cobro. Ej.: Pague antes del día 10 e indique "
+                             "el número de su unidad en la transferencia.",
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # El modelo no limita el largo (TextField); el formulario sí, con un mensaje claro.
+        for campo in ("datos_transferencia", "mensaje_cobro"):
+            self.fields[campo].max_length = LARGO_DATOS_PAGO
+            self.fields[campo].validators.append(MaxLengthValidator(LARGO_DATOS_PAGO))
 
     def clean_nombre(self):
         nombre = self.cleaned_data["nombre"].strip()

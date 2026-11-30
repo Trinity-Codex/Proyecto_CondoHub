@@ -42,6 +42,11 @@ class Condominio(models.Model):
     # (por ejemplo, desde migraciones anteriores en las pruebas de migración de gastos).
     logo = models.ImageField(upload_to=RutaAleatoria("condominios/logos"), blank=True, default="", db_default="")
     portada = models.ImageField(upload_to=RutaAleatoria("condominios/portadas"), blank=True, default="", db_default="")
+    # Datos de pago para el aviso de cobro (#151): texto libre de la administración, como en la
+    # liquidación del cliente. NOMBRES ACORDADOS con #152 (aviso PDF y detalle del cobro): no cambiarlos
+    # sin avisar. Se muestran siempre escapados; el largo máximo lo valida el formulario.
+    datos_transferencia = models.TextField("datos para transferir", blank=True, default="", db_default="")
+    mensaje_cobro = models.TextField("mensaje de la administración", blank=True, default="", db_default="")
 
     class Meta:
         ordering = ["nombre"]
