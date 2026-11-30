@@ -23,6 +23,10 @@ El sistema SHALL proyectar los gastos comunes del año siguiente desde los egres
 - **WHEN** un mes base tiene $100.000 de egresos y se proyecta con IPC 10 % y crecimiento 0 %, y luego con IPC 10 % y crecimiento 10 %
 - **THEN** los egresos proyectados del mes son $110.000 y $121.000, respectivamente
 
+#### Scenario: Crecimiento por defecto
+- **WHEN** el administrador abre la proyección sin indicar el crecimiento en la URL
+- **THEN** la proyección usa un crecimiento de 1 % y el cuadro de supuestos lo muestra; si vacía el campo a propósito, usa 0 %
+
 #### Scenario: Parámetros inválidos
 - **WHEN** el usuario ingresa en la URL un IPC o crecimiento que no es número o está fuera del rango permitido
 - **THEN** la pantalla muestra el error del formulario sin proyección y sin error del servidor, y el CSV no se descarga

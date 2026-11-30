@@ -144,6 +144,14 @@ class VistaProyeccionTest(EscenarioProyeccionMixin, TestCase):
         self.assertContains(respuesta, "estimado")
         self.assertNotContains(respuesta, "Torre única")  # unidades del otro condominio
 
+    def test_crecimiento_por_defecto_es_1_por_ciento(self):
+        # Respuesta 7 del cliente: IPC anual más 1 %. Un campo vaciado a propósito vale 0.
+        self.client.force_login(self.e.administrador)
+        for consulta, esperado in (({"anio": 2026}, Decimal("1")), ({"anio": 2026, "crecimiento": ""}, Decimal("0"))):
+            with self.subTest(consulta=consulta):
+                respuesta = self.client.get(URL, consulta)
+                self.assertEqual(respuesta.context["proyeccion"].crecimiento, esperado)
+
     def test_sin_anio_usa_el_anio_en_curso(self):
         self.client.force_login(self.e.administrador)
         respuesta = self.client.get(URL)

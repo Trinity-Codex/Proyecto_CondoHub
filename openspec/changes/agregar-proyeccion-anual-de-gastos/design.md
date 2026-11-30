@@ -24,7 +24,7 @@ RQ-06 (#121) pide estimar los gastos comunes del año siguiente. Los egresos rea
 
 6. **Redondeo y cuadre.** Por mes: `fondo_m = round(proyectado_m × %fondo / 100)` (igual que la emisión). Luego `estrategia.calcular(proyectado_m, unidades)` y `estrategia.calcular(fondo_m, unidades)`; `repartir` garantiza que las partes suman exactamente cada total. El total del mes es `proyectado_m + fondo_m` = suma por unidad; los totales anuales son sumas de enteros, así que también cuadran.
 
-7. **Parámetros.** Formulario GET con IPC entre −10 y 30 % y crecimiento entre −50 y 50 %, hasta 2 decimales; acepta coma o punto decimal. Vacíos valen 0. Inválidos: la pantalla muestra el error (200) y el CSV redirige a la pantalla con un mensaje.
+7. **Parámetros.** Formulario GET con IPC entre −10 y 30 % y crecimiento entre −50 y 50 %, hasta 2 decimales; acepta coma o punto decimal. Vacíos valen 0. Si la URL no trae el crecimiento, vale **1 %** (`CRECIMIENTO_POR_DEFECTO`): el cliente respondió el 27-nov que reajusta con «IPC anual más un 1 %». Si ese 1 % se suma o se compone queda pendiente (pregunta A del correo del 30-nov); mientras tanto sigue la fórmula compuesta. Inválidos: la pantalla muestra el error (200) y el CSV redirige a la pantalla con un mensaje.
 
 8. **Una sola función de cálculo** (`proyeccion.proyectar`) alimenta la pantalla y el CSV, como `reportes.generar_reporte`, para que coincidan por construcción.
 

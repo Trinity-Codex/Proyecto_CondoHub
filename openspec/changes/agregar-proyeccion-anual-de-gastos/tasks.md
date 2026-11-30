@@ -13,6 +13,8 @@
 - [x] 2.3 CSV con `respuesta_csv` desde el mismo cálculo; verificar que coincide con la pantalla.
 - [x] 2.4 Enlace desde la lista de períodos; revisar la UI a 1440×900 y 375×812.
 
+- [x] 2.5 Crecimiento de 1 % por defecto cuando la URL no lo trae (respuesta 7 del cliente); verificar que un campo vacío sigue valiendo 0.
+
 ## 3. Pruebas
 
 - [x] 3.1 Pruebas en `apps/gastos/tests_proyeccion.py`; `python manage.py test apps` completo y `openspec validate --all --strict`.
