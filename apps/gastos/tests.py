@@ -6,6 +6,7 @@ Cada clase corresponde a un criterio de aceptación del Issue.
 from datetime import date
 from unittest import mock
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
@@ -158,6 +159,67 @@ class EgresoTest(TestCase):
         self.assertContains(respuesta, 'value="450.000"')
         self.assertContains(respuesta, 'data-prefijo>$')
         self.assertContains(respuesta, "data-monto")
+
+
+class NumeroDocumentoTest(TestCase):
+    """Issue #154: N° de boleta o factura del egreso (opcional, solo editable con el período abierto)."""
+
+    def setUp(self):
+        self.e = crear_escenario()
+        self.periodo = crear_periodo(self.e.condominio)
+        self.client.force_login(self.e.administrador)
+
+    def datos(self, **cambios):
+        return {"categoria": Egreso.Categoria.CONSUMOS, "descripcion": "Luz áreas comunes", "monto": "85990", "fecha": "2026-10-03", **cambios}
+
+    def test_registrar_y_editar_el_numero(self):
+        self.client.post(reverse("gastos:egreso_nuevo", args=[self.periodo.pk]), self.datos(numero_documento="F-1023"))
+        egreso = Egreso.objects.get()
+        self.assertEqual(egreso.numero_documento, "F-1023")
+        self.client.post(reverse("gastos:egreso_editar", args=[egreso.pk]), self.datos(numero_documento="B-55"))
+        egreso.refresh_from_db()
+        self.assertEqual(egreso.numero_documento, "B-55")
+
+    def test_el_formulario_muestra_el_campo(self):
+        respuesta = self.client.get(reverse("gastos:egreso_nuevo", args=[self.periodo.pk]))
+        self.assertContains(respuesta, 'name="numero_documento"')
+
+    def test_egreso_sin_numero_se_guarda(self):
+        respuesta = self.client.post(reverse("gastos:egreso_nuevo", args=[self.periodo.pk]), self.datos())
+        self.assertRedirects(respuesta, self.periodo.get_absolute_url())
+        self.assertEqual(Egreso.objects.get().numero_documento, "")
+
+    def test_el_numero_no_supera_30_caracteres(self):
+        respuesta = self.client.post(reverse("gastos:egreso_nuevo", args=[self.periodo.pk]), self.datos(numero_documento="F" * 31))
+        self.assertIn("numero_documento", respuesta.context["form"].errors)
+        self.assertFalse(Egreso.objects.exists())
+
+    def test_la_lista_muestra_el_numero_solo_si_existe(self):
+        crear_egreso(self.periodo, self.e.administrador, numero_documento="F-1023")
+        crear_egreso(self.periodo, self.e.administrador, descripcion="Sueldo")
+        respuesta = self.client.get(self.periodo.get_absolute_url())
+        self.assertContains(respuesta, "N° F-1023")
+        self.assertContains(respuesta, "N° ", count=1)
+
+    def test_el_comite_ve_el_numero(self):
+        crear_egreso(self.periodo, self.e.administrador, numero_documento="F-1023")
+        self.client.force_login(self.e.comite)
+        self.assertContains(self.client.get(self.periodo.get_absolute_url()), "N° F-1023")
+
+    def test_periodo_emitido_no_cambia_el_numero(self):
+        emitido = crear_periodo(self.e.condominio, mes=9, estado=PeriodoGasto.Estado.EMITIDO)
+        egreso = crear_egreso(emitido, self.e.administrador, numero_documento="F-1")
+        self.client.post(reverse("gastos:egreso_editar", args=[egreso.pk]), self.datos(numero_documento="F-999"))
+        egreso.refresh_from_db()
+        self.assertEqual(egreso.numero_documento, "F-1")
+
+    def test_la_busqueda_del_admin_encuentra_el_numero(self):
+        crear_egreso(self.periodo, self.e.administrador, numero_documento="F-1023")
+        crear_egreso(self.periodo, self.e.administrador, descripcion="Otro", numero_documento="B-55")
+        admin = get_user_model().objects.create_superuser("super@ejemplo.cl", "clave-de-prueba-1")
+        self.client.force_login(admin)
+        respuesta = self.client.get(reverse("admin:gastos_egreso_changelist"), {"q": "F-1023"})
+        self.assertEqual([x.numero_documento for x in respuesta.context["cl"].result_list], ["F-1023"])
 
 
 class PeriodoEmitidoTest(TestCase):
