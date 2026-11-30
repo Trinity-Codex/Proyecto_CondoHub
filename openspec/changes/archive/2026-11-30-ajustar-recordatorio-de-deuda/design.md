@@ -23,7 +23,7 @@ Motivación y alcance: ver `proposal.md`. Requisitos: ver la spec `comunicacion`
 - `[3]`: ventana del 13 al 19.
 - `[3, 15]`: del 13 al 19 y del 25 al 31.
 
-Si el comando no corre en toda la ventana, ese aviso se pierde y no se acumula: avisar tarde de algo viejo confunde más que ayuda.
+Si el comando no corre en toda la ventana, ese aviso se pierde y no se acumula: avisar tarde de algo viejo confunde más que ayuda. Con la lista vacía no hay aviso de deuda y el aviso previo sigue funcionando.
 
 ### D2. `tipo_de_aviso` devuelve también el día
 

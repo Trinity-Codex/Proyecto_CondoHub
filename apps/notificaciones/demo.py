@@ -10,7 +10,7 @@ Para verlos en la demo, simula un día cercano al vencimiento del mes anterior (
 de este mes, ver gastos/demo.py):
 
     python manage.py enviar_recordatorios --fecha AAAA-MM-08   # 2 días antes: aviso previo
-    python manage.py enviar_recordatorios --fecha AAAA-MM-11   # 1 día después: aviso de vencido
+    python manage.py enviar_recordatorios --fecha AAAA-MM-13   # 3 días después: aviso de deuda (#150)
 
 Luego entra como residente@condohub.cl y revisa la campana.
 """

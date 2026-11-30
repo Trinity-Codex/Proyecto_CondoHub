@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Recordatorios de pago
-El sistema SHALL ofrecer un comando que avise por la campana y por correo (patrón Observer) a cada residente con saldo en un período emitido, una vez en los 3 días previos al vencimiento y, como aviso de deuda, en cada día de una lista configurable después del vencimiento (hoy, el día 3). Si el comando no corre justo ese día, el aviso de deuda SHALL salir en la siguiente corrida dentro de los 6 días siguientes. El sistema MUST NOT avisar dos veces lo mismo, ni a quien ya pagó, ni a residentes fuera de su período de residencia.
+El sistema SHALL ofrecer un comando que avise por la campana y por correo a cada residente con saldo en un período emitido: una vez en los 3 días previos al vencimiento y, como aviso de deuda, en cada día de una lista configurable después del vencimiento (hoy, el tercero). El sistema MUST NOT avisar dos veces lo mismo, ni a quien ya pagó, ni a residentes fuera de su período de residencia.
 
 #### Scenario: Aviso antes del vencimiento
 - **WHEN** el comando corre 3 días antes del vencimiento y un residente tiene saldo en ese período
