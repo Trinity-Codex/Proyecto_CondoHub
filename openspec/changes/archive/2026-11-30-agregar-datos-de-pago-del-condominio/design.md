@@ -22,7 +22,7 @@ Motivación y alcance: ver `proposal.md`. Requisitos: ver la spec `condominios` 
 
 ### D2. Sección «Datos de pago» en la misma pantalla
 
-Una tercera sección numerada en `datos.html`, con `_campo.html` (C6) y `Textarea` de 4 filas. La ayuda trae un ejemplo ficticio (Banco Ejemplo, RUT 11.111.111-1). El formulario quita los espacios al inicio y al final.
+Una tercera sección numerada en `datos.html`, con `_campo.html` (C6) y `Textarea` de 4 filas. La ayuda trae un ejemplo ficticio (Banco Ejemplo, RUT 11.111.111-1). El formulario quita los espacios al inicio y al final, y `TextoLibreField` convierte los saltos de línea CR+LF del navegador en LF antes de validar el largo, para que el límite coincida con el contador del navegador.
 
 ### D3. Auditoría
 
@@ -40,3 +40,4 @@ Los dos condominios de `cargar_demo` reciben datos de pago y mensaje ficticios. 
 
 - **Datos de pago en la auditoría:** el registro guarda los textos completos. Son datos de la administración, no personales, y la auditoría existe justamente para estos cambios.
 - **Demo de Render:** como la pantalla no está en `POST_PERMITIDOS`, el cliente ve los datos de ejemplo pero no puede editarlos. Se le pregunta a Walther en el PR.
+- **Título «Identificación» con el texto al 200 %:** a 375 px la palabra no cabe y desplaza la página 12 px. Ya pasaba antes de este cambio y viene del estilo común `.seccion-titulo` (#78); se avisa a su dueño en vez de cambiarlo aquí.

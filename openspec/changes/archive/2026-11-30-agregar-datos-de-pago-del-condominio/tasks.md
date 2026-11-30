@@ -13,9 +13,9 @@
 
 ## 3. Verificación
 
-- [ ] 3.1 Revisar la pantalla en el navegador a 1440×900, 375×812 y con el texto al 200 %.
-- [ ] 3.2 Correr `python manage.py makemigrations --check`, `python manage.py test apps` y `openspec validate --all --strict`; todo debe pasar.
-- [ ] 3.3 Ejecutar `/code-review medium` y corregir lo que corresponda.
+- [x] 3.1 Revisar la pantalla en el navegador a 1440×900, 375×812 y con el texto al 200 %.
+- [x] 3.2 Correr `python manage.py makemigrations --check`, `python manage.py test apps` y `openspec validate --all --strict`; todo debe pasar.
+- [x] 3.3 Ejecutar `/code-review medium` y corregir lo que corresponda.
 
 ## Workflow follow-up
 

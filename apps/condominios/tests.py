@@ -1523,6 +1523,13 @@ class DatosDePagoTest(TestCase):
         self.assertEqual(self.condominio().mensaje_cobro, "")
         self.assertRedirects(self.guardar(mensaje_cobro="x" * 1000), self.url)  # el límite exacto sí se acepta
 
+    def test_los_saltos_de_linea_del_navegador_cuentan_como_uno(self):
+        # El navegador envía CR+LF y su maxlength cuenta cada salto como 1: 10 líneas de 99 + 9 saltos = 999.
+        texto = "\r\n".join(["x" * 99] * 10)
+        self.assertRedirects(self.guardar(datos_transferencia=texto), self.url)
+        guardado = self.condominio().datos_transferencia
+        self.assertEqual((len(guardado), "\r" in guardado), (999, False))
+
     def test_un_texto_con_html_se_muestra_como_texto(self):
         self.guardar(datos_transferencia='<script>alert("x")</script>')
         pagina = self.client.get(self.url)

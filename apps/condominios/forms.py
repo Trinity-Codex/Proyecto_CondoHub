@@ -20,6 +20,18 @@ ACEPTA_IMAGEN = "image/jpeg,image/png,.jpg,.jpeg,.png"
 LARGO_DATOS_PAGO = 1000
 
 
+class TextoLibreField(forms.CharField):
+    """
+    Texto de varias líneas (#151). Los navegadores envían cada salto de línea como CR+LF, pero su
+    contador de `maxlength` lo cuenta como uno: se normaliza a LF ANTES de validar el largo, así el
+    límite del servidor coincide con lo que la persona ve, y el texto se guarda igual en cualquier sistema.
+    """
+
+    def to_python(self, value):
+        valor = super().to_python(value)
+        return valor.replace("\r\n", "\n").replace("\r", "\n") if valor else valor
+
+
 class CondominioDatosForm(ModeloFormularioBootstrap):
     """
     «Datos del condominio» (#116, RQ-01): nombre, dirección, comuna, logo y portada.
@@ -34,6 +46,7 @@ class CondominioDatosForm(ModeloFormularioBootstrap):
     class Meta:
         model = Condominio
         fields = ["nombre", "direccion", "comuna", "logo", "portada", "datos_transferencia", "mensaje_cobro"]
+        field_classes = {"datos_transferencia": TextoLibreField, "mensaje_cobro": TextoLibreField}
         labels = {
             "nombre": "Nombre", "direccion": "Dirección", "comuna": "Comuna", "logo": "Logo", "portada": "Portada",
             "datos_transferencia": "Datos para transferir", "mensaje_cobro": "Mensaje de la administración",
