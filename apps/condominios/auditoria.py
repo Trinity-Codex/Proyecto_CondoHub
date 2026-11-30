@@ -31,6 +31,9 @@ def datos_de(objeto):
             "comuna": objeto.comuna,
             "logo": imagen(objeto.logo),
             "portada": imagen(objeto.portada),
+            # Datos de pago (#151): datos de la administración, no personales; se auditan completos.
+            "datos_transferencia": objeto.datos_transferencia,
+            "mensaje_cobro": objeto.mensaje_cobro,
         }
     if isinstance(objeto, Edificio):
         return {"nombre": objeto.nombre, "direccion": objeto.direccion}

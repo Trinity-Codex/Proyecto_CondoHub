@@ -472,7 +472,7 @@ IMAGENES = ("logo", "portada")
 
 
 class CondominioDatosView(RolRequeridoMixin, AuditarCambiosMixin, UpdateView):
-    """«Datos del condominio»: el administrador edita nombre, dirección, comuna, logo y portada."""
+    """«Datos del condominio»: el administrador edita nombre, dirección, comuna, logo, portada y datos de pago (#151)."""
 
     roles_permitidos = [ADMINISTRADOR]
     form_class = CondominioDatosForm

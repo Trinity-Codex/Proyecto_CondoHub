@@ -2,14 +2,14 @@
 
 ## 1. Modelo y formulario
 
-- [ ] 1.1 Agregar `datos_transferencia` y `mensaje_cobro` a `Condominio` con la migración `condominios.0004` (D1). Verificar con una prueba en `apps/condominios/tests.py` que un condominio nuevo los tiene vacíos.
-- [ ] 1.2 Agregarlos a `CondominioDatosForm` con largo máximo 1.000, ayuda con ejemplo ficticio y sección «Datos de pago» en `datos.html` (D2). Verificar con pruebas: el administrador guarda ambos textos; más de 1.000 caracteres se rechaza; comité, conserje y residente reciben 403.
-- [ ] 1.3 Mostrar los textos escapados (D4). Verificar con una prueba que un `<script>` guardado aparece como texto.
+- [x] 1.1 Agregar `datos_transferencia` y `mensaje_cobro` a `Condominio` con la migración `condominios.0004` (D1). Verificar con una prueba en `apps/condominios/tests.py` que un condominio nuevo los tiene vacíos.
+- [x] 1.2 Agregarlos a `CondominioDatosForm` con largo máximo 1.000, ayuda con ejemplo ficticio y sección «Datos de pago» en `datos.html` (D2). Verificar con pruebas: el administrador guarda ambos textos; más de 1.000 caracteres se rechaza; comité, conserje y residente reciben 403.
+- [x] 1.3 Mostrar los textos escapados (D4). Verificar con una prueba que un `<script>` guardado aparece como texto.
 
 ## 2. Auditoría y demo
 
-- [ ] 2.1 Agregar los campos a `datos_de(Condominio)` (D3). Verificar con una prueba que el cambio deja un registro con el valor anterior y el nuevo, y que guardar sin cambios no registra.
-- [ ] 2.2 Datos de pago ficticios en `apps/condominios/demo.py` (D5). Verificar con `CargarDemoTest`.
+- [x] 2.1 Agregar los campos a `datos_de(Condominio)` (D3). Verificar con una prueba que el cambio deja un registro con el valor anterior y el nuevo, y que guardar sin cambios no registra.
+- [x] 2.2 Datos de pago ficticios en `apps/condominios/demo.py` (D5). Verificar con `CargarDemoTest`.
 
 ## 3. Verificación
 

@@ -79,7 +79,19 @@ def portada_demo():
 
 
 def _crear_vista_verde(u):
-    condominio = Condominio(nombre="Condominio Vista Verde", direccion="Av. Los Pinos 1234", comuna="Maipú")
+    condominio = Condominio(
+        nombre="Condominio Vista Verde", direccion="Av. Los Pinos 1234", comuna="Maipú",
+        # Datos de pago ficticios (#151): los muestra el aviso de cobro.
+        datos_transferencia=(
+            "Banco Ejemplo · Cuenta corriente 000-000-000\n"
+            "Comunidad Condominio Vista Verde · RUT 11.111.111-1\n"
+            "Comprobante a pagos@vistaverde.ejemplo.cl"
+        ),
+        mensaje_cobro=(
+            "Pague antes del día 10 de cada mes. En la transferencia, indique su torre y número de unidad "
+            "(por ejemplo, A-101) para identificar su pago."
+        ),
+    )
     # save=False: un solo INSERT con las dos imágenes ya en el disco (MEDIA_ROOT).
     condominio.logo.save("logo.png", logo_demo(), save=False)
     condominio.portada.save("portada.png", portada_demo(), save=False)
@@ -112,7 +124,11 @@ def _crear_vista_verde(u):
 
 
 def _crear_los_aromos(u):
-    condominio = Condominio.objects.create(nombre="Edificio Los Aromos", direccion="Calle Los Aromos 456", comuna="Ñuñoa")
+    condominio = Condominio.objects.create(
+        nombre="Edificio Los Aromos", direccion="Calle Los Aromos 456", comuna="Ñuñoa",
+        datos_transferencia="Banco Ejemplo · Cuenta vista 111-111-111 · RUT 22.222.222-2 · pagos@losaromos.ejemplo.cl",
+        mensaje_cobro="Los gastos comunes vencen el día 10. Ante dudas, escriba a la administración.",
+    )
     edificio = Edificio.objects.create(condominio=condominio, nombre="Edificio único")
     unidades = [
         Unidad.objects.create(edificio=edificio, numero=n, piso=int(n[0]), alicuota=Decimal("0.25"))

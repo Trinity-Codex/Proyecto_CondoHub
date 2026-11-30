@@ -1486,3 +1486,68 @@ class IdentidadVisualTest(TestCase):
         self._con_logo(self.e.condominio)
         self.assertNotEqual(Condominio.objects.get(pk=self.e.condominio.pk).url_logo, antes)
         self.assertEqual(Condominio(pk=1).url_logo, "")
+
+
+class DatosDePagoTest(TestCase):
+    """Datos para transferir y mensaje de la administración del aviso de cobro (#151)."""
+
+    def setUp(self):
+        self.e = crear_escenario()
+        self.url = reverse("condominios:datos")
+        self.client.force_login(self.e.administrador)
+
+    def guardar(self, **campos):
+        datos = {"nombre": "Prueba", "direccion": "Calle 1", "comuna": "Santiago",
+                 "datos_transferencia": "", "mensaje_cobro": "", **campos}
+        return self.client.post(self.url, datos)
+
+    def condominio(self):
+        return Condominio.objects.get(pk=self.e.condominio.pk)
+
+    def test_un_condominio_nuevo_los_tiene_vacios(self):
+        nuevo = Condominio.objects.create(nombre="Nuevo", direccion="x", comuna="y")
+        self.assertEqual((nuevo.datos_transferencia, nuevo.mensaje_cobro), ("", ""))
+
+    def test_el_administrador_guarda_y_edita_ambos_textos(self):
+        datos = "Banco Ejemplo\nCuenta corriente 000000\nRUT 11.111.111-1"
+        self.assertRedirects(self.guardar(datos_transferencia=f"  {datos}  ", mensaje_cobro="Pague antes del 10."), self.url)
+        c = self.condominio()
+        self.assertEqual((c.datos_transferencia, c.mensaje_cobro), (datos, "Pague antes del 10."))  # sin espacios sobrantes
+        self.guardar(datos_transferencia=datos, mensaje_cobro="Nuevo plazo: día 15.")
+        self.assertEqual(self.condominio().mensaje_cobro, "Nuevo plazo: día 15.")
+
+    def test_mas_de_1000_caracteres_se_rechaza(self):
+        respuesta = self.guardar(mensaje_cobro="x" * 1001)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "1000")
+        self.assertEqual(self.condominio().mensaje_cobro, "")
+        self.assertRedirects(self.guardar(mensaje_cobro="x" * 1000), self.url)  # el límite exacto sí se acepta
+
+    def test_un_texto_con_html_se_muestra_como_texto(self):
+        self.guardar(datos_transferencia='<script>alert("x")</script>')
+        pagina = self.client.get(self.url)
+        self.assertNotContains(pagina, '<script>alert("x")</script>')
+        self.assertContains(pagina, "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;")
+
+    def test_el_cambio_queda_en_la_auditoria_y_sin_cambios_no(self):
+        self.guardar(datos_transferencia="Banco Ejemplo", mensaje_cobro="Plazo: día 10")
+        registro = RegistroAuditoria.objects.filter(objeto_tipo="condominio", objeto_id=str(self.e.condominio.pk)).latest("pk")
+        self.assertEqual(registro.usuario_id, self.e.administrador.pk)
+        self.assertEqual(registro.antes, {"datos_transferencia": "", "mensaje_cobro": ""})
+        self.assertEqual(registro.despues, {"datos_transferencia": "Banco Ejemplo", "mensaje_cobro": "Plazo: día 10"})
+        cantidad = RegistroAuditoria.objects.count()
+        self.guardar(datos_transferencia="Banco Ejemplo", mensaje_cobro="Plazo: día 10")
+        self.assertEqual(RegistroAuditoria.objects.count(), cantidad)
+
+    def test_solo_el_administrador_los_edita(self):
+        for persona in (self.e.comite, self.e.conserje, self.e.residente):
+            with self.subTest(persona=persona.email):
+                self.client.force_login(persona)
+                self.assertEqual(self.guardar(datos_transferencia="Cuenta falsa").status_code, 403)
+        self.assertEqual(self.condominio().datos_transferencia, "")
+
+    def test_la_pantalla_muestra_la_seccion_con_ayuda_ficticia(self):
+        pagina = self.client.get(self.url)
+        self.assertContains(pagina, "Datos de pago")
+        self.assertContains(pagina, "Banco Ejemplo")
+        self.assertContains(pagina, 'maxlength="1000"')
