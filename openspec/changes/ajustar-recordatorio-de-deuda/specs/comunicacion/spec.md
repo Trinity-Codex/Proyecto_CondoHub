@@ -9,7 +9,7 @@ El sistema SHALL ofrecer un comando que avise por la campana y por correo (patr�
 - **WHEN** el comando corre 3 días antes del vencimiento y un residente tiene saldo en ese período
 - **THEN** el residente recibe en la campana y por correo cuánto debe y cuándo vence, con enlace a su cobro
 
-#### Scenario: Aviso de deuda al tercer día
+#### Scenario: Aviso después del vencimiento
 - **WHEN** el cobro vence el día 10 y el residente sigue con saldo
 - **THEN** no recibe aviso de deuda los días 11 y 12, y lo recibe el día 13 con el monto, la fecha de vencimiento y el enlace a su cobro
 
