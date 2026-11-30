@@ -25,8 +25,11 @@ class Notificacion(models.Model):
 class RecordatorioEnviado(models.Model):
     """
     Constancia de un recordatorio de pago ya enviado (Issue #57): un aviso por cobro,
-    persona y tipo. Así el comando enviar_recordatorios no repite avisos aunque corra
+    persona, tipo y día. Así el comando enviar_recordatorios no repite avisos aunque corra
     varias veces el mismo día (ver recordatorios.py).
+
+    `dia` (#150): 0 en el aviso ANTES; en el aviso de deuda, el día de DIAS_AVISO_DEUDA al que
+    corresponde (3 = tercer día después del vencimiento). Permite más de un aviso de deuda por cobro.
     """
 
     class Tipo(models.TextChoices):
@@ -36,13 +39,14 @@ class RecordatorioEnviado(models.Model):
     cobro = models.ForeignKey("gastos.DetalleGastoComun", on_delete=models.CASCADE, related_name="recordatorios")
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="recordatorios")
     tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    dia = models.PositiveSmallIntegerField("día del aviso", default=0)
     enviado = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "recordatorio enviado"
         verbose_name_plural = "recordatorios enviados"
         constraints = [
-            models.UniqueConstraint(fields=["cobro", "usuario", "tipo"], name="uq_recordatorio_cobro_usuario_tipo"),
+            models.UniqueConstraint(fields=["cobro", "usuario", "tipo", "dia"], name="uq_recordatorio_cobro_usuario_tipo_dia"),
         ]
 
     def __str__(self):

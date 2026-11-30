@@ -269,30 +269,39 @@ class RecordatoriosTest(TestCase):
         self.assertEqual(aviso.url, reverse("pagos:cobro_detalle", args=[self.cobro_a101.pk]))
         self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["residente.b@prueba.cl", "residente@prueba.cl"])
 
-    def test_avisa_el_dia_siguiente_al_vencimiento(self):
-        enviados = self.enviar(date(2026, 4, 11))
+    def test_aviso_de_deuda_al_tercer_dia_con_monto_vencimiento_y_enlace(self):
+        # #150: vence el 10; nada el 11 ni el 12; el aviso de deuda sale el 13.
+        for dia in (11, 12):
+            self.assertEqual(sum(self.enviar(date(2026, 4, dia)).values()), 0)
+        enviados = self.enviar(date(2026, 4, 13))
         self.assertEqual(enviados[RecordatorioEnviado.Tipo.DESPUES], 2)
-        self.assertIn("están vencidos", Notificacion.objects.first().titulo)
+        aviso = Notificacion.objects.get(usuario=self.e.residente)
+        self.assertEqual(aviso.titulo, "Tus gastos comunes de Marzo 2026 están vencidos")
+        self.assertEqual(aviso.mensaje, "Unidad Torre A - A101: tienes $42.000 por pagar. Venció el 10-04-2026.")
+        self.assertEqual(aviso.url, reverse("pagos:cobro_detalle", args=[self.cobro_a101.pk]))
+        self.assertEqual(set(RecordatorioEnviado.objects.values_list("tipo", "dia")), {("DESPUES", 3)})
 
     def test_ventanas(self):
-        for dia, tipo in [
+        D = RecordatorioEnviado.Tipo.DESPUES
+        for dia, aviso in [
             (date(2026, 4, 6), None),  # 4 días antes: todavía no
-            (date(2026, 4, 7), RecordatorioEnviado.Tipo.ANTES),
-            (date(2026, 4, 9), RecordatorioEnviado.Tipo.ANTES),
+            (date(2026, 4, 7), (RecordatorioEnviado.Tipo.ANTES, 0)),
+            (date(2026, 4, 9), (RecordatorioEnviado.Tipo.ANTES, 0)),
             (date(2026, 4, 10), None),  # el día del vencimiento no se avisa
-            (date(2026, 4, 11), RecordatorioEnviado.Tipo.DESPUES),
-            (date(2026, 4, 17), RecordatorioEnviado.Tipo.DESPUES),
-            (date(2026, 4, 18), None),  # 8 días después: ya no
+            (date(2026, 4, 12), None),  # 2 días después: todavía no (#150)
+            (date(2026, 4, 13), (D, 3)),
+            (date(2026, 4, 19), (D, 3)),  # hasta 6 días después del día 3, si el comando no corrió
+            (date(2026, 4, 20), None),
         ]:
             with self.subTest(dia=dia):
-                self.assertEqual(tipo_de_aviso(self.VENCE, dia), tipo)
+                self.assertEqual(tipo_de_aviso(self.VENCE, dia), aviso)
 
     def test_no_repite_el_mismo_aviso(self):
         self.enviar(date(2026, 4, 7))
         self.enviar(date(2026, 4, 7))  # el comando corre dos veces el mismo día
         self.enviar(date(2026, 4, 8))  # y al día siguiente, aún antes del vencimiento
         self.assertEqual(Notificacion.objects.count(), 2)
-        self.enviar(date(2026, 4, 11))  # después del vencimiento llega el segundo aviso
+        self.enviar(date(2026, 4, 13))  # al tercer día después del vencimiento llega el aviso de deuda
         self.assertEqual(Notificacion.objects.count(), 4)
         self.assertEqual(RecordatorioEnviado.objects.count(), 4)
 
@@ -300,6 +309,62 @@ class RecordatoriosTest(TestCase):
         RecordatorioEnviado.objects.create(cobro=self.cobro_a101, usuario=self.e.residente, tipo="ANTES")
         with self.assertRaises(IntegrityError), transaction.atomic():
             RecordatorioEnviado.objects.create(cobro=self.cobro_a101, usuario=self.e.residente, tipo="ANTES")
+        # Dos avisos de deuda del mismo cobro sí, si son de días distintos (#150).
+        RecordatorioEnviado.objects.create(cobro=self.cobro_a101, usuario=self.e.residente, tipo="DESPUES", dia=3)
+        RecordatorioEnviado.objects.create(cobro=self.cobro_a101, usuario=self.e.residente, tipo="DESPUES", dia=15)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            RecordatorioEnviado.objects.create(cobro=self.cobro_a101, usuario=self.e.residente, tipo="DESPUES", dia=3)
+
+    def test_si_no_corrio_el_dia_13_sale_el_14_una_sola_vez(self):
+        self.enviar(date(2026, 4, 14))
+        self.enviar(date(2026, 4, 14))  # dos corridas el mismo día
+        self.enviar(date(2026, 4, 15))  # y al día siguiente, dentro de la misma ventana
+        self.assertEqual(Notificacion.objects.filter(titulo__contains="están vencidos").count(), 2)
+
+    def test_si_pago_antes_del_13_no_recibe_aviso_de_deuda(self):
+        Pago.registrar(self.cobro_a101, monto=42000, registrado_por=self.e.administrador)
+        Notificacion.objects.all().delete()
+        self.enviar(date(2026, 4, 13))
+        self.assertEqual(self.avisados(), ["residente.b@prueba.cl"])
+
+    def test_con_la_lista_3_y_15_llega_un_segundo_aviso_el_25(self):
+        with mock.patch("apps.notificaciones.recordatorios.DIAS_AVISO_DEUDA", [3, 15]):
+            self.enviar(date(2026, 4, 13))
+            self.enviar(date(2026, 4, 20))  # entre las dos ventanas (13-19 y 25-31): nada
+            self.assertEqual(Notificacion.objects.count(), 2)
+            self.enviar(date(2026, 4, 25))
+        self.assertEqual(Notificacion.objects.filter(usuario=self.e.residente).count(), 2)
+        self.assertEqual(
+            sorted(RecordatorioEnviado.objects.filter(usuario=self.e.residente).values_list("dia", flat=True)), [3, 15]
+        )
+
+    def test_la_migracion_toma_los_avisos_anteriores_como_el_del_dia_3(self):
+        # Avisos enviados con la regla de #57 (dia = 0): la migración 0003 los marca como del día 3,
+        # así quien ya fue avisado de la deuda no recibe otro aviso el día 13.
+        from importlib import import_module
+
+        from django.apps import apps as registro_apps
+
+        RecordatorioEnviado.objects.create(cobro=self.cobro_a101, usuario=self.e.residente, tipo="DESPUES", dia=0)
+        RecordatorioEnviado.objects.create(cobro=self.cobro_a101, usuario=self.e.residente, tipo="ANTES", dia=0)
+        import_module("apps.notificaciones.migrations.0003_dia_del_recordatorio").marcar_avisos_de_deuda_ya_enviados(
+            registro_apps, None
+        )
+        self.assertEqual(set(RecordatorioEnviado.objects.values_list("tipo", "dia")), {("DESPUES", 3), ("ANTES", 0)})
+        self.enviar(date(2026, 4, 13))
+        self.assertEqual(Notificacion.objects.filter(usuario=self.e.residente).count(), 0)
+
+    def test_con_la_lista_vacia_solo_sale_el_aviso_previo(self):
+        with mock.patch("apps.notificaciones.recordatorios.DIAS_AVISO_DEUDA", []):
+            self.assertEqual(self.enviar(date(2026, 4, 7))[RecordatorioEnviado.Tipo.ANTES], 2)
+            self.assertEqual(sum(self.enviar(date(2026, 4, 13)).values()), 0)
+
+    def test_las_ventanas_no_se_cruzan(self):
+        from .recordatorios import ventanas_de_deuda
+
+        for lista, esperado in [([3], [(3, 9)]), ([3, 15], [(3, 9), (15, 21)]), ([15, 3, 5], [(3, 4), (5, 11), (15, 21)])]:
+            with self.subTest(lista=lista), mock.patch("apps.notificaciones.recordatorios.DIAS_AVISO_DEUDA", lista):
+                self.assertEqual(list(ventanas_de_deuda()), esperado)
 
     def test_no_avisa_a_quien_ya_pago(self):
         Pago.registrar(self.cobro_a101, monto=42000, registrado_por=self.e.administrador)
