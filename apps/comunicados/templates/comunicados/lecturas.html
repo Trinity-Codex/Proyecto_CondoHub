@@ -29,11 +29,16 @@
     {% if faltan %}
     <div class="table-responsive">
       <table class="table table-sm align-middle">
-        <caption class="visually-hidden">Residentes que aún no confirman la lectura</caption>
-        <thead><tr><th scope="col">Residente</th><th scope="col">Unidad</th></tr></thead>
+        <caption class="visually-hidden">Residentes que aún no confirman la lectura, con los recordatorios que recibieron</caption>
+        <thead><tr><th scope="col">Residente</th><th scope="col">Unidad</th><th scope="col">Recordatorios</th><th scope="col">Último</th></tr></thead>
         <tbody>
-          {% for usuario, unidades, leido in faltan %}
-          <tr><td>{{ usuario.get_full_name|default:usuario.email }}</td><td>{{ unidades|join:", " }}</td></tr>
+          {% for usuario, unidades, leido, recordatorios, ultimo in faltan %}
+          <tr>
+            <td>{{ usuario.get_full_name|default:usuario.email }}</td>
+            <td>{{ unidades|join:", " }}</td>
+            <td>{{ recordatorios }}</td>
+            <td class="text-nowrap">{% if ultimo %}{{ ultimo|date:"d-m-Y" }}{% else %}—{% endif %}</td>
+          </tr>
           {% endfor %}
         </tbody>
       </table>

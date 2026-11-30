@@ -15,7 +15,7 @@
       <form method="post" novalidate>
         {% csrf_token %}
         {% include "_formulario.html" with form=form %}
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
           <button class="btn btn-primary" type="submit">Guardar</button>
           <a class="btn btn-outline-secondary" href="{% url 'comunicados:lista' %}">Cancelar</a>
         </div>
@@ -23,6 +23,7 @@
     </div></div>
     <p class="text-muted small mt-2">
       <i class="bi bi-info-circle" aria-hidden="true"></i> Los recordatorios los envía una tarea diaria del servidor.
+      Se repiten cada tantos días mientras el comunicado siga vigente y sin leer, hasta 30 días después de publicado.
       No llegan al comité ni a quien ya leyó el comunicado.
     </p>
   </div>

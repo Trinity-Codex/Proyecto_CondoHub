@@ -44,3 +44,4 @@ La etiqueta pasa a «Recordar cada (días)» y la ayuda explica la repetición y
 
 - **Más correos:** con N = 1, una persona podría recibir hasta 30 recordatorios. Es un ajuste explícito del administrador; la ayuda lo deja claro.
 - **Cambio de N a mitad de camino:** `k` se recalcula con el N nuevo. Si con N = 3 ya se enviaron 2 y luego N pasa a 5, el día 10 toca el número 2, que ya existe, y no sale nada hasta el día 15. Se acepta: nunca envía de más.
+- **Bajar N el mismo día:** si ya salió un recordatorio, el administrador baja N y el comando vuelve a correr ese día, `k` sube y puede salir un segundo recordatorio ese día. Evitarlo exigiría guardar la fecha simulada de cada envío; con un comando diario es muy improbable y se acepta.
