@@ -30,9 +30,9 @@ class DetalleGastoComunAdmin(admin.ModelAdmin):
 
 @admin.register(Egreso)
 class EgresoAdmin(admin.ModelAdmin):
-    list_display = ("descripcion", "categoria", "monto", "fecha", "periodo")
+    list_display = ("descripcion", "numero_documento", "categoria", "monto", "fecha", "periodo")
     list_filter = ("periodo__condominio", "categoria")
-    search_fields = ("descripcion",)
+    search_fields = ("descripcion", "numero_documento")
 
 
 @admin.register(ItemCobro)

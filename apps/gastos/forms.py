@@ -98,10 +98,11 @@ class EgresoForm(ModeloFormularioBootstrap):
     class Meta:
         model = Egreso
         # periodo y creado_por los asigna la vista.
-        fields = ["categoria", "descripcion", "monto", "fecha", "proveedor"]
+        fields = ["categoria", "descripcion", "monto", "fecha", "numero_documento", "proveedor"]
         widgets = {
             "fecha": CampoFecha(),
             "descripcion": forms.TextInput(attrs={"placeholder": "Ej.: Reposición de luminarias del pasillo"}),
+            "numero_documento": forms.TextInput(attrs={"placeholder": "Ej.: F-1023"}),
         }
         # MontoField acepta «1.250.000»; los validadores del modelo (mínimo 1 y MONTO_MAXIMO) siguen corriendo.
         field_classes = {"monto": MontoField}
@@ -111,6 +112,7 @@ class EgresoForm(ModeloFormularioBootstrap):
             "descripcion": "Qué se pagó. Se muestra en el detalle del período.",
             "monto": "En pesos, con o sin puntos de miles. Se suma al total que se reparte entre las unidades.",
             "fecha": "Fecha de la boleta o factura.",
+            "numero_documento": "Opcional. Número de la boleta o factura, tal como aparece en el documento.",
             "proveedor": "Opcional. Déjalo en «Sin proveedor» para sueldos, cuentas de luz u otros gastos sin proveedor.",
         }
 

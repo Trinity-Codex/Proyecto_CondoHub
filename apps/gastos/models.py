@@ -189,6 +189,9 @@ class Egreso(models.Model):
     # Pesos chilenos: enteros, sin decimales, y al menos $1.
     monto = models.PositiveIntegerField(validators=[MinValueValidator(1), MaxValueValidator(MONTO_MAXIMO)])
     fecha = models.DateField(default=date.today, help_text="Fecha de la boleta o factura.")
+    # Número de la boleta o factura (Issue #154). Opcional: hay egresos sin documento (sueldos).
+    # El aviso de cobro lo lee con este nombre exacto.
+    numero_documento = models.CharField("N° de documento", max_length=30, blank=True, default="")
     # Proveedor al que se pagó (Issue #9). Es opcional: hay egresos sin proveedor
     # (sueldos, cuentas de luz y agua...). SET_NULL: si un proveedor se eliminara,
     # el egreso se conserva (solo pierde el vínculo), así no se altera el total del período.

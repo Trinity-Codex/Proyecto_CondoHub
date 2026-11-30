@@ -68,22 +68,23 @@ def _periodo_con_egresos(datos, fecha, ajuste=1.0):
     administrador = datos["usuarios"]["administrador"]
     periodo = PeriodoGasto.objects.create(condominio=datos["vista_verde"], anio=fecha.year, mes=fecha.month)
     C = Egreso.Categoria
-    # El 4.º dato es el proveedor (clave del diccionario) o None si no corresponde (sueldos, cuentas básicas).
+    # El 4.º dato es el proveedor (clave del diccionario) o None si no corresponde (sueldos, cuentas básicas);
+    # el 5.º, el N° de boleta o factura ficticio ("" si no tiene documento, como los sueldos).
     egresos = [
-        (C.REMUNERACIONES, "Sueldo conserje (jornada completa)", 650000, None),
-        (C.REMUNERACIONES, "Sueldo personal de aseo", 520000, None),
-        (C.CONSUMOS, "Electricidad áreas comunes", 185430, None),
-        (C.CONSUMOS, "Agua áreas comunes y riego", 96780, None),
-        (C.MANTENCION, "Mantención mensual de ascensores", 240000, "ascensores"),
-        (C.ASEO, "Artículos de aseo", 48990, "aseo"),
-        (C.SEGURIDAD, "Monitoreo de cámaras", 75000, "seguridad"),
-        (C.ADMINISTRACION, "Honorarios de administración", 350000, None),
+        (C.REMUNERACIONES, "Sueldo conserje (jornada completa)", 650000, None, ""),
+        (C.REMUNERACIONES, "Sueldo personal de aseo", 520000, None, ""),
+        (C.CONSUMOS, "Electricidad áreas comunes", 185430, None, "B-5501"),
+        (C.CONSUMOS, "Agua áreas comunes y riego", 96780, None, "B-5502"),
+        (C.MANTENCION, "Mantención mensual de ascensores", 240000, "ascensores", "F-1023"),
+        (C.ASEO, "Artículos de aseo", 48990, "aseo", "F-2210"),
+        (C.SEGURIDAD, "Monitoreo de cámaras", 75000, "seguridad", "F-3087"),
+        (C.ADMINISTRACION, "Honorarios de administración", 350000, None, "B-120"),
     ]
-    for dia, (categoria, descripcion, monto, clave_proveedor) in enumerate(egresos, start=1):
+    for dia, (categoria, descripcion, monto, clave_proveedor, numero) in enumerate(egresos, start=1):
         Egreso.objects.create(
             periodo=periodo, categoria=categoria, descripcion=descripcion, monto=round(monto * ajuste),
             fecha=fecha.replace(day=min(dia, fecha.day)), creado_por=administrador,
-            proveedor=proveedores.get(clave_proveedor),
+            proveedor=proveedores.get(clave_proveedor), numero_documento=numero,
         )
     return periodo
 
@@ -103,14 +104,15 @@ def _periodo_los_aromos(datos, fecha):
     periodo = PeriodoGasto.objects.create(condominio=datos["los_aromos"], anio=fecha.year, mes=fecha.month)
     C = Egreso.Categoria
     egresos = [
-        (C.REMUNERACIONES, "Sueldo conserje (media jornada)", 380000),
-        (C.CONSUMOS, "Electricidad y agua áreas comunes", 118500),
-        (C.MANTENCION, "Mantención de jardines", 60000),
-        (C.ADMINISTRACION, "Honorarios de administración", 120000),
+        (C.REMUNERACIONES, "Sueldo conserje (media jornada)", 380000, ""),
+        (C.CONSUMOS, "Electricidad y agua áreas comunes", 118500, "B-77"),
+        (C.MANTENCION, "Mantención de jardines", 60000, "F-410"),
+        (C.ADMINISTRACION, "Honorarios de administración", 120000, "B-78"),
     ]
-    for dia, (categoria, descripcion, monto) in enumerate(egresos, start=1):
+    for dia, (categoria, descripcion, monto, numero) in enumerate(egresos, start=1):
         Egreso.objects.create(
             periodo=periodo, categoria=categoria, descripcion=descripcion, monto=monto,
+            numero_documento=numero,
             fecha=fecha.replace(day=min(dia, fecha.day)), creado_por=administrador,
         )
     return periodo
