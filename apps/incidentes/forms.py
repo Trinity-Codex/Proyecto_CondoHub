@@ -35,6 +35,10 @@ class CampoFotos(forms.ImageField):
 
     widget = FotosInput(attrs={"accept": "image/jpeg,image/png"})
     existentes = 0  # fotos que el incidente ya tiene; FotosFormMixin lo fija en la copia de campo de cada formulario
+    # Cupo y nombre del objeto como atributos de clase: mantenciones (#153) los sobrescribe sin copiar el campo.
+    maximo = MAX_FOTOS_POR_INCIDENTE
+    objeto = "incidente"
+    este = "este"
 
     def clean(self, data, initial=None):
         # @spec:incidentes-fotos-de-respaldo
@@ -44,8 +48,8 @@ class CampoFotos(forms.ImageField):
         # Primero lo barato: con la subida apagada o sobre el cupo se rechaza sin abrir ningún archivo con Pillow.
         if archivos and not settings.FOTOS_INCIDENTES_HABILITADAS:
             raise ValidationError(MENSAJE_SIN_MEDIA)
-        if self.existentes + len(archivos) > MAX_FOTOS_POR_INCIDENTE:
-            raise ValidationError(mensaje_cupo(self.existentes, len(archivos)))
+        if self.existentes + len(archivos) > self.maximo:
+            raise ValidationError(mensaje_cupo(self.existentes, len(archivos), self.maximo, self.objeto, self.este))
         errores = []
         validos = []
         for archivo in archivos:

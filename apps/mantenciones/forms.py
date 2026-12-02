@@ -3,11 +3,32 @@ from django import forms
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.formularios import CampoFecha, ModeloFormularioBootstrap
+from apps.core.formularios import CampoFecha, FormularioBootstrap, ModeloFormularioBootstrap
+from apps.incidentes.forms import MAX_BYTES_FOTO, CampoFotos, FotosFormMixin
 from apps.proveedores.models import Proveedor
 
 from .certificados import preparar_certificado
-from .models import EjecucionMantencion, Mantencion
+from .models import MAX_FOTOS_POR_EJECUCION, EjecucionMantencion, FotoEjecucion, Mantencion
+
+AYUDA_FOTOS = (
+    f"JPG o PNG, hasta {MAX_BYTES_FOTO // (1024 * 1024)} MB cada una y {MAX_FOTOS_POR_EJECUCION} por ejecución "
+    "(antes y después sumadas)."
+)
+
+
+class CampoFotosEjecucion(CampoFotos):
+    """Las mismas reglas que las fotos de incidentes (validación real, 5 MB, sin EXIF); solo cambian el cupo y el nombre."""
+
+    maximo = MAX_FOTOS_POR_EJECUCION
+    objeto = "ejecución"
+    este = "esta"
+
+
+class FotosEjecucionForm(FotosFormMixin, FormularioBootstrap):
+    """El administrador sube fotos a una ejecución ya registrada, desde su historial (solo POST)."""
+
+    etapa = forms.ChoiceField(label="Etapa", choices=FotoEjecucion.Etapa.choices)
+    fotos = CampoFotosEjecucion(label="Fotos", help_text=AYUDA_FOTOS)
 
 
 class MantencionForm(ModeloFormularioBootstrap):
@@ -66,6 +87,10 @@ class MantencionForm(ModeloFormularioBootstrap):
 
 
 class EjecucionForm(ModeloFormularioBootstrap):
+    # Fotos opcionales al registrar; la vista las sube junto con la ejecución, en una sola transacción.
+    fotos_antes = CampoFotosEjecucion(label="Fotos «antes»", required=False, help_text="Opcional. " + AYUDA_FOTOS)
+    fotos_despues = CampoFotosEjecucion(label="Fotos «después»", required=False, help_text="Opcional.")
+
     class Meta:
         model = EjecucionMantencion
         fields = ["fecha", "observacion", "certificado"]
@@ -82,6 +107,16 @@ class EjecucionForm(ModeloFormularioBootstrap):
     # @spec:mantenciones-certificados-de-mantencion
     def clean_certificado(self):
         return preparar_certificado(self.cleaned_data.get("certificado"))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # El cupo es de la ejecución entera: cada campo cuenta lo que trae el otro ANTES de abrir ningún archivo con
+        # Pillow, así una petición con 20 fotos se rechaza sin procesarlas.
+        if self.is_bound:
+            antes = len([a for a in self.files.getlist("fotos_antes") if a])
+            despues = len([a for a in self.files.getlist("fotos_despues") if a])
+            self.fields["fotos_antes"].existentes = despues
+            self.fields["fotos_despues"].existentes = antes
 
     def clean_fecha(self):
         """No se registra como hecha una mantención futura: movería la próxima fecha sin que haya ocurrido."""

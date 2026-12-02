@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block titulo %}Historial de {{ mantencion.nombre }}{% endblock %}
+
+{% block contenido %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h1 class="h3 mb-0"><i class="bi bi-clock-history" aria-hidden="true"></i> {{ mantencion.nombre }}</h1>
+  <a class="btn btn-outline-secondary" href="{% url 'mantenciones:lista' %}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a mantenciones</a>
+</div>
+<p class="text-muted small">Cada vez que se hizo, con sus fotos de antes y después. Se repite cada {{ mantencion.frecuencia_meses }} mes{{ mantencion.frecuencia_meses|pluralize:"es" }}.</p>
+
+{% for ejecucion, antes, despues in ejecuciones %}
+<section class="card mb-3" aria-labelledby="ejecucion-{{ ejecucion.pk }}">
+  <div class="card-body">
+    <h2 class="h5" id="ejecucion-{{ ejecucion.pk }}">{{ ejecucion.fecha|date:"d-m-Y" }}</h2>
+    <p class="small text-muted">Registrada por {{ ejecucion.usuario|default:"un usuario eliminado" }}{% if ejecucion.observacion %} · {{ ejecucion.observacion }}{% endif %}</p>
+    {# Dos columnas desde tablet; en el celular se apilan (RNF03). #}
+    <div class="row g-4">
+      <div class="col-md-6">{% include "mantenciones/_fotos.html" with titulo="Antes" fotos=antes puede_gestionar=es_admin %}</div>
+      <div class="col-md-6">{% include "mantenciones/_fotos.html" with titulo="Después" fotos=despues puede_gestionar=es_admin %}</div>
+    </div>
+    {% if es_admin %}
+    <form class="row g-2 align-items-end mt-3" method="post" enctype="multipart/form-data" action="{% url 'mantenciones:foto_subir' ejecucion.pk %}">
+      {% csrf_token %}
+      <div class="col-sm-3">
+        <label class="form-label small" for="etapa-{{ ejecucion.pk }}">Etapa</label>
+        <select class="form-select" id="etapa-{{ ejecucion.pk }}" name="etapa">
+          {% for valor, nombre in formulario.fields.etapa.choices %}<option value="{{ valor }}">{{ nombre }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label small" for="fotos-{{ ejecucion.pk }}">Agregar fotos</label>
+        <input class="form-control" type="file" id="fotos-{{ ejecucion.pk }}" name="fotos" multiple required accept="image/jpeg,image/png" aria-describedby="ayuda-{{ ejecucion.pk }}">
+      </div>
+      <div class="col-sm-3"><button class="btn btn-primary w-100" type="submit">Subir</button></div>
+      <div class="form-text" id="ayuda-{{ ejecucion.pk }}">{{ formulario.fields.fotos.help_text }}</div>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% empty %}
+<div class="card"><div class="card-body text-center text-muted py-4">Aún no se ha registrado ninguna ejecución de esta mantención.</div></div>
+{% endfor %}
+{% endblock %}
