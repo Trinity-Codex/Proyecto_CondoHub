@@ -12,6 +12,10 @@ h2 { margin: 8pt 0 3pt; }
 <h2>{{ periodo.condominio.nombre }}</h2>
 <p>{{ periodo.condominio.direccion }}, {{ periodo.condominio.comuna }}<br>
 Unidad {{ cobro.unidad.numero }} · {{ cobro.unidad.edificio.nombre }} · {{ periodo }}<br>
+{# Encabezado de la liquidación (#152): residente, emisión y último pago. #}
+Residente: {{ residentes|default:"Sin registrar" }}<br>
+Fecha de emisión: {{ periodo.fecha_emision|date:"d-m-Y"|default:"Sin registrar" }}<br>
+Último pago: {% if ultimo_pago %}{{ ultimo_pago.fecha|date:"d-m-Y" }} · $ {{ ultimo_pago.monto|miles }} · Pago N° {{ ultimo_pago.pk|stringformat:"d" }}{% else %}Sin pagos registrados{% endif %}<br>
 Vencimiento: {{ periodo.fecha_vencimiento|date:"d-m-Y"|default:"Sin registrar" }}</p>
 <p>Reparto: {{ periodo.get_criterio_prorrateo_display }} · Alícuota vigente de la unidad (fracción): {{ cobro.unidad.alicuota|floatformat:"-6" }}
 {% if periodo.criterio_prorrateo == "PARTES_IGUALES" %}<br>Reglamento: {{ periodo.referencia_reglamento|default:"Sin registrar" }}{% endif %}</p>
@@ -28,11 +32,16 @@ Vencimiento: {{ periodo.fecha_vencimiento|date:"d-m-Y"|default:"Sin registrar" }
 <tr><td>Saldo pendiente de períodos anteriores</td><td>$ {{ anterior|miles }}</td></tr>
 <tr><td><strong>Total a pagar hasta este período</strong></td><td><strong>$ {{ total|miles }}</strong></td></tr>
 </table>
+{# Texto libre de la administración (#151): escape normal y saltos de línea; se oculta si está vacío. #}
+{% if periodo.condominio.datos_transferencia %}<h2>Observaciones de la administración</h2>
+<p>{{ periodo.condominio.datos_transferencia|linebreaksbr }}</p>{% endif %}
 <h2>Egresos del período por categoría</h2>
 <table>{% for linea in egresos %}<tr><td>{{ linea.categoria }}</td><td>$ {{ linea.subtotal|miles }}</td></tr>{% empty %}<tr><td>Sin egresos registrados</td></tr>{% endfor %}</table>
 <p>Saldo del fondo de reserva al cierre: {% if saldo_fondo == None %}histórico no disponible{% else %}$ {{ saldo_fondo|miles }}{% endif %}</p>
 <h2>Caja del condominio</h2>
 <p>Ingresos del mes: $ {{ caja.ingresos|miles }} · Egresos del mes: $ {{ caja.egresos|miles }}<br>
 Saldo de caja según movimientos registrados hasta fin de mes: $ {{ caja.saldo|miles }}</p>
+{% if periodo.condominio.mensaje_cobro %}<h2>Mensaje de la administración</h2>
+<p>{{ periodo.condominio.mensaje_cobro|linebreaksbr }}</p>{% endif %}
 <p>Documento de demostración. El saldo considera los pagos y egresos registrados en CondoHub. Falta conciliar el saldo inicial de caja.</p>
 {% endblock %}

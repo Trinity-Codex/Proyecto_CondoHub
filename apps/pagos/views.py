@@ -23,6 +23,7 @@ from .consultas import (
     cobros_del_residente,
     con_saldos,
     egresos_para_residente,
+    encabezado_del_cobro,
     reporte_del_ultimo_periodo,
     total_adeudado,
 )
@@ -64,6 +65,7 @@ class CobroDetailView(RolRequeridoMixin, DetailView):
         contexto["pagos"] = self.object.pagos.all()
         (cobro,) = con_saldos([self.object])
         contexto["pagado"], contexto["saldo"] = cobro.pagado, cobro.saldo
+        contexto.update(encabezado_del_cobro(self.object, self.get_queryset()))
         return contexto
 
 

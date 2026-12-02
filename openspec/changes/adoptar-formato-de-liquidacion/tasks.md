@@ -1,11 +1,11 @@
 ## 1. PR 1: encabezado y textos de la administración (`Refs #152`)
 
-- [ ] 1.1 Validar este cambio con `openspec validate adoptar-formato-de-liquidacion --strict`
-- [ ] 1.2 Consulta del último pago vigente de la unidad en `apps/pagos/consultas.py` (fecha, monto y folio; confirmar el folio)
-- [ ] 1.3 Encabezado con residente (solo los de la unidad vigentes en el mes), fecha de emisión y último pago o «Sin pagos registrados», en `aviso.html` y `detalle.html`
-- [ ] 1.4 Bloques «Observaciones de la administración» y «Mensaje de la administración» con `|linebreaksbr`, ocultos si están vacíos
-- [ ] 1.5 Pruebas en `apps/pagos/tests.py`: encabezado, sin pagos, textos con HTML escapado, bloques ocultos, residente ajeno 404, otro condominio 404
-- [ ] 1.6 Correr `makemigrations --check`, `python manage.py test apps` y `openspec validate --all --strict`
+- [x] 1.1 Validar este cambio con `openspec validate adoptar-formato-de-liquidacion --strict`
+- [x] 1.2 Consulta del último pago vigente de la unidad en `apps/pagos/consultas.py` (fecha, monto y folio; confirmar el folio)
+- [x] 1.3 Encabezado con residente (solo los de la unidad vigentes en el mes), fecha de emisión y último pago o «Sin pagos registrados», en `aviso.html` y `detalle.html`
+- [x] 1.4 Bloques «Observaciones de la administración» y «Mensaje de la administración» con `|linebreaksbr`, ocultos si están vacíos
+- [x] 1.5 Pruebas en `apps/pagos/tests.py`: encabezado, sin pagos, textos con HTML escapado, bloques ocultos, residente ajeno 404, otro condominio 404
+- [x] 1.6 Correr `makemigrations --check`, `python manage.py test apps` y `openspec validate --all --strict`
 
 ## 2. PR 2: egresos con detalle y fondo (`Refs #152`)
 

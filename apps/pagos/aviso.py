@@ -9,7 +9,10 @@ from apps.core.pdf import renderizar_pdf
 from apps.core.permisos import ADMINISTRADOR, RESIDENTE, CondominioQuerysetMixin, RolRequeridoMixin
 from apps.gastos.models import DetalleGastoComun, PeriodoGasto
 
-from .consultas import cobros_del_residente, egresos_para_residente, pagado_del_cobro, saldo_del_cobro, total_adeudado
+from .consultas import (
+    cobros_del_residente, egresos_para_residente, encabezado_del_cobro, pagado_del_cobro, saldo_del_cobro,
+    total_adeudado,
+)
 from apps.rendicion.consultas import caja_del_mes, saldo_fondo_del_periodo
 
 
@@ -40,6 +43,7 @@ class AvisoCobroView(RolRequeridoMixin, CondominioQuerysetMixin, DetailView):
             "anterior": anterior, "pagado": pagado_del_cobro(cobro), "saldo": saldo,
             "saldo_fondo": saldo_fondo_del_periodo(periodo),
             "total": anterior + saldo, "caja": caja_del_mes(periodo),
+            **encabezado_del_cobro(cobro, self.get_queryset()),
         }, nombre)
         respuesta["Content-Disposition"] = content_disposition_header(True, nombre)
         add_never_cache_headers(respuesta)

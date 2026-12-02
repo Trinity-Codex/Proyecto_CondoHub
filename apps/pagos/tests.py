@@ -810,3 +810,78 @@ class DesgloseItemsDeCobroTest(TestCase):
             with self.subTest(ruta=ruta):
                 self.assertFalse(es_escritura_bloqueada("POST", ruta))
         self.assertTrue(es_escritura_bloqueada("POST", "gastos:periodo_emitir"))
+
+
+class EncabezadoYTextosDelAvisoTest(TestCase):
+    """#152, parte 1: residente, emisión, último pago y textos de la administración (#151) en el aviso y el detalle."""
+
+    def setUp(self):
+        self.e = crear_escenario()
+        emitido = PeriodoGasto.Estado.EMITIDO
+        self.sep = PeriodoGasto.objects.create(condominio=self.e.condominio, anio=2026, mes=9, estado=emitido)
+        self.oct = PeriodoGasto.objects.create(
+            condominio=self.e.condominio, anio=2026, mes=10, estado=emitido,
+            fecha_emision=datetime.datetime(2026, 10, 2, 12, tzinfo=datetime.timezone.utc),
+        )
+        self.cobro_sep = DetalleGastoComun.objects.create(periodo=self.sep, unidad=self.e.a101, monto=1000, monto_fondo_reserva=0)
+        self.cobro = DetalleGastoComun.objects.create(periodo=self.oct, unidad=self.e.a101, monto=2000, monto_fondo_reserva=0)
+        self.e.residente.first_name, self.e.residente.last_name = "Ana", "Pérez"
+        self.e.residente.save()
+
+    def texto_aviso(self, cobro=None, usuario=None):
+        self.client.force_login(usuario or self.e.residente)
+        respuesta = self.client.get(reverse("pagos:aviso_cobro", args=[(cobro or self.cobro).pk]))
+        self.assertEqual(respuesta.status_code, 200)
+        return " ".join(" ".join(p.extract_text() for p in PdfReader(BytesIO(respuesta.content)).pages).split())
+
+    def test_encabezado_con_residente_emision_y_ultimo_pago_vigente(self):
+        Pago.objects.create(detalle=self.cobro_sep, monto=500, fecha=datetime.date(2026, 9, 20))
+        vigente = Pago.objects.create(detalle=self.cobro, monto=700, fecha=datetime.date(2026, 10, 5))
+        Pago.objects.create(detalle=self.cobro, monto=999, fecha=datetime.date(2026, 10, 9), anulado=True)
+        for usuario in (self.e.residente, self.e.administrador):
+            with self.subTest(usuario=usuario):
+                texto = self.texto_aviso(usuario=usuario)
+                for fragmento in ("Ana Pérez", "Fecha de emisión: 02-10-2026",
+                                  f"Último pago: 05-10-2026 · $ 700 · Pago N° {vigente.pk}"):
+                    self.assertIn(fragmento, texto)
+                self.assertNotIn("$ 999", texto)
+        self.client.force_login(self.e.residente)  # el detalle web es solo del residente
+        detalle = self.client.get(reverse("pagos:cobro_detalle", args=[self.cobro.pk]))
+        self.assertEqual(detalle.context["ultimo_pago"], vigente)
+        self.assertContains(detalle, "Ana Pérez")
+
+    def test_sin_pagos_dice_sin_pagos_registrados(self):
+        self.assertIn("Sin pagos registrados", self.texto_aviso())
+        self.client.force_login(self.e.residente)
+        self.assertContains(self.client.get(reverse("pagos:cobro_detalle", args=[self.cobro.pk])), "Sin pagos registrados")
+
+    def test_residente_nuevo_no_ve_pagos_de_cobros_anteriores_a_su_llegada(self):
+        Pago.objects.create(detalle=self.cobro_sep, monto=500, fecha=datetime.date(2026, 9, 20))
+        Residente.objects.filter(usuario=self.e.residente).update(desde=datetime.date(2026, 10, 1))
+        self.assertIn("Sin pagos registrados", self.texto_aviso())
+        # La administración sí ve toda la historia de la unidad.
+        self.assertIn("Último pago: 20-09-2026", self.texto_aviso(usuario=self.e.administrador))
+
+    def test_textos_de_la_administracion_con_escape_y_saltos_de_linea(self):
+        self.e.condominio.datos_transferencia = "Banco Prueba\nCuenta <b>123</b>"
+        self.e.condominio.save()
+        texto = self.texto_aviso()
+        self.assertIn("Observaciones de la administración", texto)
+        self.assertIn("Banco Prueba Cuenta <b>123</b>", texto)
+        self.assertNotIn("Mensaje de la administración", texto)
+        detalle = self.client.get(reverse("pagos:cobro_detalle", args=[self.cobro.pk]))
+        self.assertContains(detalle, "Banco Prueba<br>Cuenta &lt;b&gt;123&lt;/b&gt;")
+        self.assertNotContains(detalle, "Mensaje de la administración")
+
+    def test_mensaje_de_la_administracion_y_bloques_ocultos_si_estan_vacios(self):
+        self.assertNotIn("Observaciones de la administración", self.texto_aviso())
+        self.e.condominio.mensaje_cobro = "Gracias por pagar a tiempo"
+        self.e.condominio.save()
+        self.assertIn("Mensaje de la administración Gracias por pagar a tiempo", self.texto_aviso())
+
+    def test_acceso_por_rol_y_condominio(self):
+        for usuario, estado in ((self.e.residente_b, 404), (self.e.residente_ajeno, 404), (self.e.comite, 403)):
+            self.client.force_login(usuario)
+            for nombre in ("pagos:aviso_cobro", "pagos:cobro_detalle"):
+                with self.subTest(usuario=usuario, ruta=nombre):
+                    self.assertEqual(self.client.get(reverse(nombre, args=[self.cobro.pk])).status_code, estado)
