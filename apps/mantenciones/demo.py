@@ -9,9 +9,12 @@ sean obligaciones legales ni que esas sean sus frecuencias; eso lo define cada c
 """
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
-from .models import Mantencion
+from apps.incidentes.demo import imagen_ficticia
+
+from .models import EjecucionMantencion, FotoEjecucion, Mantencion
 
 
 def cargar(datos):
@@ -24,8 +27,23 @@ def cargar(datos):
         ("Revisión de red húmeda", 6, -12, None),  # fecha ya pasada: vencida
         ("Mantención de ascensores", 1, 25, proveedores.get("ascensores")),  # más allá de la ventana: al día
     ]
+    creadas = {}
     for nombre, meses, dias, proveedor in fichas:
-        Mantencion.objects.create(
+        creadas[nombre] = Mantencion.objects.create(
             condominio=condominio, nombre=nombre, frecuencia_meses=meses,
             proxima_fecha=referencia + timedelta(days=dias), proveedor=proveedor,
         )
+
+    # Una ejecución ya hecha con fotos, para mostrar el historial. Se crea directo y no con registrar_ejecucion():
+    # esa mueve la próxima fecha y descuadraría los tres estados de arriba.
+    administrador = datos.get("usuarios", {}).get("administrador")
+    ejecucion = EjecucionMantencion.objects.create(
+        mantencion=creadas["Mantención de ascensores"], fecha=referencia - timedelta(days=5),
+        observacion="Revisión mensual sin observaciones.", usuario=administrador,
+    )
+    # Sin la subida habilitada (sin almacenamiento persistente, #29) las fotos se perderían al reiniciar.
+    if administrador and settings.FOTOS_INCIDENTES_HABILITADAS:
+        FotoEjecucion.subir(ejecucion, [
+            (FotoEjecucion.Etapa.ANTES, imagen_ficticia("Antes", "#8a5a44")),
+            (FotoEjecucion.Etapa.DESPUES, imagen_ficticia("Después", "#2f7d5b")),
+        ], administrador)

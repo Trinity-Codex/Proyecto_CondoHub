@@ -583,3 +583,87 @@ class FotosEjecucionTest(TestCase):
                 FotoEjecucion.subir(self.ejecucion, fotos, self.e.administrador)
         self.assertFalse(FotoEjecucion.objects.exists())
         self.assertEqual(self.archivos_en_disco(), [])  # ni la foto que sí alcanzó a guardarse
+
+    # --- Historial y borrado (Issue #153, parte 2) ---
+
+    def ajeno_admin(self):
+        ajeno = crear_usuario("admin-ajeno2@prueba.cl")
+        Membresia.objects.create(
+            usuario=ajeno, condominio=Condominio.objects.get(nombre="Ajeno"), rol=Membresia.Rol.ADMINISTRADOR,
+        )
+        return ajeno
+
+    def test_historial_muestra_las_fotos_en_dos_columnas_a_quienes_ven_mantenciones(self):
+        antes = self.foto(FotoEjecucion.Etapa.ANTES)
+        despues = self.foto(FotoEjecucion.Etapa.DESPUES)
+        url = reverse("mantenciones:historial", args=[self.mantencion.pk])
+        for usuario in (self.e.administrador, self.e.comite, self.e.conserje):
+            self.client.force_login(usuario)
+            respuesta = self.client.get(url)
+            self.assertContains(respuesta, reverse("mantenciones:foto", args=[antes.pk]))
+            self.assertContains(respuesta, reverse("mantenciones:foto", args=[despues.pk]))
+            self.assertContains(respuesta, "Antes")
+            self.assertContains(respuesta, "Después")
+
+    def test_historial_solo_da_formulario_y_borrado_al_administrador(self):
+        foto = self.foto()
+        url = reverse("mantenciones:historial", args=[self.mantencion.pk])
+        borrar = reverse("mantenciones:foto_borrar", args=[foto.pk])
+        self.client.force_login(self.e.administrador)
+        self.assertContains(self.client.get(url), borrar)
+        self.client.force_login(self.e.comite)
+        self.assertNotContains(self.client.get(url), borrar)
+
+    def test_historial_residente_403_y_otro_condominio_404(self):
+        url = reverse("mantenciones:historial", args=[self.mantencion.pk])
+        self.client.force_login(self.e.residente)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.ajeno_admin())
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_historial_sin_ejecuciones_lo_dice(self):
+        vacia = crear_mantencion(self.e.condominio, "Sin hacer")
+        self.client.force_login(self.e.administrador)
+        respuesta = self.client.get(reverse("mantenciones:historial", args=[vacia.pk]))
+        self.assertContains(respuesta, "Aún no se ha registrado ninguna ejecución")
+
+    def test_la_lista_enlaza_al_historial(self):
+        self.client.force_login(self.e.conserje)
+        respuesta = self.client.get(reverse("mantenciones:lista"))
+        self.assertContains(respuesta, reverse("mantenciones:historial", args=[self.mantencion.pk]))
+
+    def test_borrar_foto_el_administrador_la_quita_con_su_archivo_y_audita(self):
+        foto = self.foto()
+        self.client.force_login(self.e.administrador)
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.client.post(reverse("mantenciones:foto_borrar", args=[foto.pk]), follow=True)
+        self.assertRedirects(respuesta, reverse("mantenciones:historial", args=[self.mantencion.pk]))
+        self.assertFalse(FotoEjecucion.objects.exists())
+        self.assertEqual(self.archivos_en_disco(), [])
+        self.assertEqual(self.auditoria(Accion.ELIMINAR).count(), 1)
+
+    def test_borrar_foto_sin_permiso_o_de_otro_condominio(self):
+        foto = self.foto()
+        url = reverse("mantenciones:foto_borrar", args=[foto.pk])
+        for usuario, esperado in [(self.e.comite, 403), (self.e.conserje, 403), (self.e.residente, 403),
+                                  (self.ajeno_admin(), 404)]:
+            self.client.force_login(usuario)
+            self.assertEqual(self.client.post(url).status_code, esperado, usuario)
+        self.client.force_login(self.e.administrador)
+        self.assertEqual(self.client.get(url).status_code, 405)  # solo POST
+        self.assertTrue(FotoEjecucion.objects.filter(pk=foto.pk).exists())
+
+    def test_la_demo_de_solo_lectura_permite_subir_pero_no_borrar(self):
+        from apps.core.middleware_demo import es_escritura_bloqueada
+        self.assertFalse(es_escritura_bloqueada("POST", "mantenciones:foto_subir"))
+        self.assertTrue(es_escritura_bloqueada("POST", "mantenciones:foto_borrar"))
+
+    @override_settings(FOTOS_INCIDENTES_HABILITADAS=True)
+    def test_la_demo_deja_una_ejecucion_con_foto_de_antes_y_de_despues(self):
+        referencia = date(2026, 11, 16)
+        demo.cargar({"vista_verde": self.e.condominio, "usuarios": {"administrador": self.e.administrador},
+                     "fecha_referencia_demo": referencia})
+        ejecucion = EjecucionMantencion.objects.get(mantencion__nombre="Mantención de ascensores")
+        self.assertEqual(sorted(ejecucion.fotos.values_list("etapa", flat=True)), ["ANTES", "DESPUES"])
+        # No movió ninguna próxima fecha: siguen los tres estados de la demo.
+        self.assertEqual(Mantencion.objects.get(nombre="Revisión de red húmeda").estado_en(referencia), Mantencion.Estado.VENCIDA)

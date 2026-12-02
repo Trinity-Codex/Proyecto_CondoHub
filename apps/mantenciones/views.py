@@ -11,12 +11,13 @@ from pathlib import Path
 from django.contrib import messages
 from django.http import FileResponse, Http404
 from django.db import transaction
+from django.db.models import Prefetch
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
-from django.views.generic import CreateView, ListView, UpdateView, View
+from django.views.generic import CreateView, DetailView, ListView, UpdateView, View
 from django.views.generic.detail import SingleObjectMixin
 from django.views.generic.edit import FormView
 
@@ -230,7 +231,52 @@ class FotoSubirView(RolRequeridoMixin, CondominioQuerysetMixin, SingleObjectMixi
             for errores in form.errors.values():
                 for error in errores:
                     messages.error(request, error)
-        return redirect("mantenciones:lista")
+        # Vuelve al historial: ahí se ven las fotos recién subidas.
+        return redirect("mantenciones:historial", pk=ejecucion.mantencion_id)
+
+
+class FotoBorrarView(RolRequeridoMixin, CondominioQuerysetMixin, SingleObjectMixin, View):
+    """Solo el administrador borra fotos (solo POST); la baja queda en auditoría. Otro condominio da 404."""
+
+    roles_permitidos = [ADMINISTRADOR]
+    model = FotoEjecucion
+    campo_condominio = "ejecucion__mantencion__condominio"
+    http_method_names = ["post"]
+
+    def post(self, request, *args, **kwargs):
+        # @spec:mantenciones-fotos-de-ejecucion
+        foto = self.get_object()
+        mantencion_id = foto.ejecucion.mantencion_id
+        foto.eliminar(request.user)
+        messages.success(request, "Foto eliminada.")
+        return redirect("mantenciones:historial", pk=mantencion_id)
+
+
+class MantencionHistorialView(RolRequeridoMixin, CondominioQuerysetMixin, DetailView):
+    """Ejecuciones de una mantención con sus fotos de antes y después en dos columnas (otro condominio: 404)."""
+
+    roles_permitidos = [ADMINISTRADOR, COMITE, CONSERJE]
+    model = Mantencion
+    template_name = "mantenciones/historial.html"
+    context_object_name = "mantencion"
+
+    def get_queryset(self):
+        # Una consulta para las fotos de todas las ejecuciones, con su autor, en vez de una por ejecución.
+        fotos = Prefetch("fotos", queryset=FotoEjecucion.objects.select_related("subido_por"))
+        return super().get_queryset().prefetch_related(
+            Prefetch("ejecuciones", queryset=EjecucionMantencion.objects.select_related("usuario").prefetch_related(fotos))
+        )
+
+    # @spec:mantenciones-fotos-de-ejecucion
+    def get_context_data(self, **kwargs):
+        contexto = super().get_context_data(**kwargs)
+        etapa = FotoEjecucion.Etapa
+        contexto["ejecuciones"] = [
+            (e, [f for f in e.fotos.all() if f.etapa == etapa.ANTES], [f for f in e.fotos.all() if f.etapa == etapa.DESPUES])
+            for e in self.object.ejecuciones.all()
+        ]
+        contexto["formulario"] = FotosEjecucionForm()
+        return contexto
 
 
 class FotoArchivoView(RolRequeridoMixin, CondominioQuerysetMixin, SingleObjectMixin, View):

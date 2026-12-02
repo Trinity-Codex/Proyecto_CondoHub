@@ -28,6 +28,8 @@ POST_PERMITIDOS = {
     "mantenciones:nueva",
     "mantenciones:editar",
     "mantenciones:ejecucion",
+    # Fotos de antes y después (#153): la subida desde el historial; el borrado sigue bloqueado en la demo.
+    "mantenciones:foto_subir",
     # Fotos de incidentes (#122): la demo deja probar la subida; en Render el disco es efímero.
     "incidentes:nuevo",
     "incidentes:foto_subir",

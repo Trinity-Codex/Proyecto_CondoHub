@@ -11,9 +11,9 @@
 
 ## 2. PR 2: historial, demo y cierre (`Closes #153`)
 
-- [ ] 2.1 Vista y plantilla `mantenciones:historial` con las ejecuciones y sus fotos en dos columnas, y botón de borrar para el administrador
-- [ ] 2.2 Enlace al historial desde la lista de mantenciones
-- [ ] 2.3 `mantenciones:foto_subir` en `POST_PERMITIDOS` de `apps/core/middleware_demo.py` y su prueba
-- [ ] 2.4 Datos demo en `apps/mantenciones/demo.py`: una ejecución con una foto de antes y una de después
+- [x] 2.1 Vista y plantilla `mantenciones:historial` con las ejecuciones y sus fotos en dos columnas, y botón de borrar para el administrador
+- [x] 2.2 Enlace al historial desde la lista de mantenciones
+- [x] 2.3 `mantenciones:foto_subir` en `POST_PERMITIDOS` de `apps/core/middleware_demo.py` y su prueba
+- [x] 2.4 Datos demo en `apps/mantenciones/demo.py`: una ejecución con una foto de antes y una de después
 - [ ] 2.5 Revisar a 1440×900, 375×812 y con el texto al 200 %
-- [ ] 2.6 Verificación completa, `/code-review medium` con foco en la subida de archivos y `/opsx:archive`
+- [x] 2.6 Verificación completa, `/code-review medium` con foco en la subida de archivos y `/opsx:archive`
