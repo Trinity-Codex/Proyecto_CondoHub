@@ -6,6 +6,7 @@ con su frecuencia en meses. Esta app no afirma qué es obligatorio por ley: eso 
 """
 import calendar
 import uuid
+from pathlib import Path
 from datetime import date, timedelta
 
 from django.conf import settings
@@ -14,6 +15,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from apps.auditoria.servicios import Accion, registrar
+from apps.incidentes.models import MENSAJE_SIN_MEDIA, SubidaNoPermitida, mensaje_cupo
 
 
 
@@ -22,6 +24,21 @@ def ruta_certificado(instancia, nombre):
     extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else ""
     extension = extension if extension in ("jpg", "png", "pdf") else "bin"
     return f"mantenciones/certificados/{uuid.uuid4().hex}.{extension}"
+
+
+def ruta_foto(instancia, nombre_original):
+    """
+    mantenciones/fotos/<condominio_id>/<uuid>.<ext>. El nombre lo genera el servidor (como en incidentes): nadie adivina
+    la ruta ni cuela «../»; además la foto solo se entrega por FotoArchivoView, nunca por MEDIA_URL.
+    """
+    extension = Path(nombre_original).suffix.lower()
+    # Lista blanca: si un llamador sin validar pasara un .html o .svg, no se serviría como contenido activo.
+    extension = extension if extension in (".jpg", ".jpeg", ".png") else ".bin"
+    return f"mantenciones/fotos/{instancia.ejecucion.mantencion.condominio_id}/{uuid.uuid4().hex}{extension}"
+
+
+# Cupo de fotos por ejecución, antes y después sumadas (Issue #153; el cliente debe confirmarlo).
+MAX_FOTOS_POR_EJECUCION = 10
 
 
 # Anticipación por defecto con la que una mantención pasa a «por vencer».
@@ -153,3 +170,90 @@ class AlertaEnviada(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["mantencion", "fecha_objetivo"], name="una_alerta_por_ciclo")]
+
+
+class FotoEjecucion(models.Model):
+    """
+    Foto de «antes» o «después» de una ejecución de mantención (Issue #153). Misma forma y mismas garantías que
+    FotoIncidente (#122), pero en tabla aparte para no migrar datos de incidentes. No tiene `condominio` propio:
+    llega a él por `ejecucion__mantencion__condominio`.
+    """
+
+    class Etapa(models.TextChoices):
+        ANTES = "ANTES", "Antes"
+        DESPUES = "DESPUES", "Después"
+
+    ejecucion = models.ForeignKey(EjecucionMantencion, on_delete=models.CASCADE, related_name="fotos")
+    imagen = models.ImageField(upload_to=ruta_foto)
+    etapa = models.CharField(max_length=10, choices=Etapa.choices)
+    fecha_subida = models.DateTimeField("fecha de subida", auto_now_add=True)
+    # SET_NULL: si se borra la cuenta, la evidencia de lo que se hizo se conserva.
+    subido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["fecha_subida", "pk"]
+        verbose_name = "foto de ejecución"
+        verbose_name_plural = "fotos de ejecución"
+
+    def __str__(self):
+        return f"Foto {self.get_etapa_display().lower()} de la ejecución #{self.ejecucion_id}"
+
+    @classmethod
+    def subir(cls, ejecucion, fotos, usuario):
+        """
+        Guarda `fotos` (lista de pares (etapa, archivo)) y audita cada subida, todo en una transacción.
+        Las reglas viven aquí y no en el formulario para que ningún llamador pueda saltárselas: con la subida
+        apagada o sobre el cupo se lanza SubidaNoPermitida antes de escribir nada.
+        """
+        # @spec:mantenciones-fotos-de-ejecucion
+        if not fotos:
+            return []  # registrar una ejecución sin fotos no debe depender de la subida
+        if not settings.FOTOS_INCIDENTES_HABILITADAS:
+            # Sin almacenamiento persistente (#29) las fotos se perderían al reiniciar el servidor.
+            raise SubidaNoPermitida(MENSAJE_SIN_MEDIA)
+        escritos = []  # (almacenamiento, nombre) de lo ya escrito en disco
+        try:
+            with transaction.atomic():
+                # Se bloquea la ejecución: dos subidas simultáneas cuentan el cupo una después de la otra.
+                EjecucionMantencion.objects.select_for_update().get(pk=ejecucion.pk)
+                existentes = cls.objects.filter(ejecucion=ejecucion).count()
+                if existentes + len(fotos) > MAX_FOTOS_POR_EJECUCION:
+                    raise SubidaNoPermitida(
+                        mensaje_cupo(existentes, len(fotos), MAX_FOTOS_POR_EJECUCION, "ejecución", "esta")
+                    )
+                creadas = []
+                for etapa, archivo in fotos:
+                    foto = cls(ejecucion=ejecucion, etapa=etapa, subido_por=usuario)
+                    # El archivo se escribe aquí (no al insertar) para anotar su nombre aunque falle la fila.
+                    foto.imagen.save(archivo.name, archivo, save=False)
+                    escritos.append((foto.imagen.storage, foto.imagen.name))
+                    foto.save()
+                    registrar(
+                        usuario, ejecucion.mantencion.condominio, Accion.CREAR, foto,
+                        despues={"ejecucion": ejecucion.pk, "etapa": etapa},
+                    )
+                    creadas.append(foto)
+        except Exception:
+            # La transacción se revirtió pero el disco no: se borran los archivos ya escritos.
+            for almacenamiento, nombre in escritos:
+                almacenamiento.delete(nombre)
+            raise
+        return creadas
+
+    @transaction.atomic
+    def eliminar(self, usuario):
+        # @spec:mantenciones-fotos-de-ejecucion
+        """
+        Borra la foto y deja la baja en auditoría. Se audita ANTES de borrar (después el pk queda en None).
+        El archivo se quita del disco solo si la transacción se confirma, para no perder la imagen de una baja
+        que luego se deshace.
+        """
+        registrar(
+            usuario, self.ejecucion.mantencion.condominio, Accion.ELIMINAR, self,
+            antes={"ejecucion": self.ejecucion_id, "etapa": self.etapa},
+        )
+        archivo = self.imagen
+        self.delete()
+        transaction.on_commit(lambda: archivo.storage.delete(archivo.name))

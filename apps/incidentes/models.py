@@ -124,10 +124,13 @@ MAX_FOTOS_POR_INCIDENTE = 10
 MENSAJE_SIN_MEDIA = "La subida de fotos aún no está habilitada en este servidor."
 
 
-def mensaje_cupo(existentes, nuevas):
-    """Mismo texto para el aviso del formulario y para el rechazo del servicio."""
+def mensaje_cupo(existentes, nuevas, maximo=MAX_FOTOS_POR_INCIDENTE, objeto="incidente", este="este"):
+    """
+    Mismo texto para el aviso del formulario y para el rechazo del servicio.
+    `objeto` y `este` (concordancia de género) permiten reutilizarlo en mantenciones (#153) sin cambiar el de incidentes.
+    """
     return (
-        f"Cada incidente admite hasta {MAX_FOTOS_POR_INCIDENTE} fotos: este ya tiene {existentes} "
+        f"Cada {objeto} admite hasta {maximo} fotos: {este} ya tiene {existentes} "
         f"y quieres agregar {nuevas}."
     )
 

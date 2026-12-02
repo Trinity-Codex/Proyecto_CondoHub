@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.http import FileResponse, Http404
 from django.db import transaction
 from django.http import HttpResponseRedirect
+from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
@@ -23,8 +24,10 @@ from apps.auditoria.servicios import Accion, registrar
 from apps.core.listados import FiltrosGetMixin
 from apps.core.permisos import ADMINISTRADOR, COMITE, CONSERJE, CondominioQuerysetMixin, RolRequeridoMixin
 
-from .forms import EjecucionForm, MantencionForm
-from .models import EjecucionMantencion, Mantencion
+from apps.incidentes.models import SubidaNoPermitida
+
+from .forms import EjecucionForm, FotosEjecucionForm, MantencionForm
+from .models import EjecucionMantencion, FotoEjecucion, Mantencion
 
 # Color de cada estado: reutiliza las insignias y chips que ya existen (.insignia-*, .chip-*).
 COLOR_ESTADO = {
@@ -177,15 +180,82 @@ class EjecucionCreateView(RolRequeridoMixin, CondominioQuerysetMixin, SingleObje
 
     # @spec:mantenciones-calendario-de-mantenciones
     def form_valid(self, form):
-        self.object.registrar_ejecucion(
-            self.request.user, form.cleaned_data["fecha"], form.cleaned_data["observacion"],
-            form.cleaned_data["certificado"],
-        )
+        datos = form.cleaned_data
+        etapa = FotoEjecucion.Etapa
+        fotos = [(etapa.ANTES, a) for a in datos["fotos_antes"]] + [(etapa.DESPUES, a) for a in datos["fotos_despues"]]
+        ejecucion = None
+        try:
+            # Ejecución y fotos juntas: si el cupo falla (otra subida lo llenó) no queda una ejecución a medias.
+            with transaction.atomic():
+                ejecucion = self.object.registrar_ejecucion(
+                    self.request.user, datos["fecha"], datos["observacion"], datos["certificado"],
+                )
+                FotoEjecucion.subir(ejecucion, fotos, self.request.user)
+        except SubidaNoPermitida as error:
+            if ejecucion and ejecucion.certificado:
+                # La fila se revirtió pero el certificado ya estaba en disco: se borra para no dejarlo huérfano.
+                ejecucion.certificado.storage.delete(ejecucion.certificado.name)
+            self.object.refresh_from_db()  # registrar_ejecucion movió la próxima fecha en memoria antes de revertirse
+            form.add_error(None, str(error))
+            return self.form_invalid(form)
         messages.success(
             self.request,
             f"Ejecución registrada. La próxima fecha de «{self.object}» es el {self.object.proxima_fecha:%d-%m-%Y}.",
         )
         return super().form_valid(form)
+
+
+class FotoSubirView(RolRequeridoMixin, CondominioQuerysetMixin, SingleObjectMixin, View):
+    """El administrador sube fotos a una ejecución de su condominio (solo POST); otro condominio da 404."""
+
+    roles_permitidos = [ADMINISTRADOR]
+    model = EjecucionMantencion
+    campo_condominio = "mantencion__condominio"
+    http_method_names = ["post"]
+
+    def post(self, request, *args, **kwargs):
+        # @spec:mantenciones-fotos-de-ejecucion
+        ejecucion = self.get_object()
+        form = FotosEjecucionForm(request.POST, request.FILES, existentes=ejecucion.fotos.count())
+        if form.is_valid():
+            etapa = form.cleaned_data["etapa"]
+            try:
+                fotos = FotoEjecucion.subir(ejecucion, [(etapa, a) for a in form.cleaned_data["fotos"]], request.user)
+            except SubidaNoPermitida as error:
+                # El servicio cuenta el cupo con la ejecución bloqueada: otra subida pudo llenarlo tras el aviso del formulario.
+                messages.error(request, str(error))
+            else:
+                messages.success(request, f"Se subieron {len(fotos)} foto(s) a la ejecución.")
+        else:
+            for errores in form.errors.values():
+                for error in errores:
+                    messages.error(request, error)
+        return redirect("mantenciones:lista")
+
+
+class FotoArchivoView(RolRequeridoMixin, CondominioQuerysetMixin, SingleObjectMixin, View):
+    """
+    Entrega el archivo de la foto. No se sirve por MEDIA_URL: aquí se aplican las reglas del certificado, así que
+    pedir la URL directa siendo residente da 403 y siendo de otro condominio, 404.
+    """
+
+    roles_permitidos = [ADMINISTRADOR, COMITE, CONSERJE]
+    model = FotoEjecucion
+    campo_condominio = "ejecucion__mantencion__condominio"
+
+    def get(self, request, *args, **kwargs):
+        # @spec:mantenciones-fotos-de-ejecucion
+        foto = self.get_object()
+        try:
+            archivo = foto.imagen.open("rb")
+        except FileNotFoundError:
+            raise Http404("El archivo de la foto ya no existe.") from None
+        # La extensión guardada sale del formato que validó Pillow, así el tipo coincide con los bytes.
+        tipo = mimetypes.guess_type(foto.imagen.name)[0] or "application/octet-stream"
+        respuesta = FileResponse(archivo, content_type=tipo)
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        patch_cache_control(respuesta, private=True)  # no debe quedar en cachés compartidas
+        return respuesta
 
 
 class CertificadoView(RolRequeridoMixin, CondominioQuerysetMixin, SingleObjectMixin, View):

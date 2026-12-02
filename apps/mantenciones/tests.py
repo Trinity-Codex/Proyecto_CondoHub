@@ -1,18 +1,25 @@
 """Pruebas de mantenciones (Issue #123): estados, fechas, permisos por rol, aislamiento y auditoría."""
+import tempfile
 from datetime import date, timedelta
+from io import BytesIO
+from pathlib import Path
+from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.auditoria.models import RegistroAuditoria
-from apps.condominios.models import Condominio
-from apps.core.pruebas import crear_escenario
+from apps.auditoria.servicios import Accion
+from apps.condominios.models import Condominio, Membresia
+from PIL import Image
+from apps.core.pruebas import crear_escenario, crear_usuario
 from apps.proveedores.models import Proveedor
 
 from . import demo
-from .models import EjecucionMantencion, Mantencion, sumar_meses
+from .models import MAX_FOTOS_POR_EJECUCION, EjecucionMantencion, FotoEjecucion, Mantencion, sumar_meses
 
 
 def crear_mantencion(condominio, nombre="Recarga de extintores", dias=30, meses=12, **extra):
@@ -403,3 +410,176 @@ class DemoTest(TestCase):
         })
         self.assertEqual(Mantencion.objects.get(nombre="Mantención de ascensores").proveedor, ascensores)
         self.assertEqual(Condominio.objects.filter(mantenciones__isnull=False).distinct().count(), 1)
+
+
+def imagen(nombre="foto.jpg", formato="JPEG"):
+    """Imagen real mínima, lista para subir (el formato lo decide Pillow, no el nombre)."""
+    contenido = BytesIO()
+    Image.new("RGB", (20, 20), "red").save(contenido, format=formato)
+    return SimpleUploadedFile(nombre, contenido.getvalue())
+
+
+class FotosEjecucionTest(TestCase):
+    """Fotos de antes y después de una ejecución (Issue #153): subida, límites, permisos, aislamiento y auditoría."""
+
+    def setUp(self):
+        self.e = crear_escenario()
+        # Los archivos de prueba van a una carpeta temporal que se borra sola.
+        self.media = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(MEDIA_ROOT=self.media, FOTOS_INCIDENTES_HABILITADAS=True))
+        self.mantencion = crear_mantencion(self.e.condominio)
+        self.ejecucion = self.mantencion.registrar_ejecucion(self.e.administrador, timezone.localdate())
+
+    def subir(self, usuario, *archivos, etapa=FotoEjecucion.Etapa.DESPUES, ejecucion=None):
+        self.client.force_login(usuario)
+        ejecucion = ejecucion or self.ejecucion
+        return self.client.post(
+            reverse("mantenciones:foto_subir", args=[ejecucion.pk]), {"etapa": etapa, "fotos": list(archivos)}, follow=True,
+        )
+
+    def registrar(self, **datos):
+        self.client.force_login(self.e.administrador)
+        return self.client.post(
+            reverse("mantenciones:ejecucion", args=[self.mantencion.pk]), {"fecha": timezone.localdate().isoformat(), **datos},
+        )
+
+    def mensajes(self, respuesta):
+        return [str(m) for m in respuesta.context["messages"]]
+
+    def archivos_en_disco(self):
+        return [p for p in Path(self.media).rglob("*") if p.is_file()]
+
+    def auditoria(self, accion):
+        return RegistroAuditoria.objects.filter(objeto_tipo="fotoejecucion", accion=accion)
+
+    def foto(self, etapa=FotoEjecucion.Etapa.ANTES):
+        return FotoEjecucion.subir(self.ejecucion, [(etapa, imagen())], self.e.administrador)[0]
+
+    def test_registrar_con_foto_antes_y_despues(self):
+        self.registrar(fotos_antes=imagen("a.jpg"), fotos_despues=imagen("d.png", "PNG"))
+        nueva = EjecucionMantencion.objects.exclude(pk=self.ejecucion.pk).get()
+        self.assertEqual(
+            sorted(nueva.fotos.values_list("etapa", "subido_por")),
+            [("ANTES", self.e.administrador.pk), ("DESPUES", self.e.administrador.pk)],
+        )
+        self.assertEqual(self.auditoria(Accion.CREAR).count(), 2)
+
+    def test_registrar_sin_fotos_no_las_exige(self):
+        self.registrar()
+        self.assertEqual(EjecucionMantencion.objects.count(), 2)
+        self.assertFalse(FotoEjecucion.objects.exists())
+
+    def test_administrador_sube_foto_a_una_ejecucion_existente(self):
+        self.subir(self.e.administrador, imagen())
+        foto = FotoEjecucion.objects.get()
+        self.assertEqual((foto.ejecucion, foto.etapa, foto.subido_por), (self.ejecucion, "DESPUES", self.e.administrador))
+        self.assertEqual(self.auditoria(Accion.CREAR).count(), 1)
+
+    def test_archivo_de_texto_renombrado_se_rechaza(self):
+        falso = SimpleUploadedFile("falso.jpg", b"esto no es una imagen")
+        respuesta = self.subir(self.e.administrador, falso)
+        self.assertIn("«falso.jpg»", " ".join(self.mensajes(respuesta)))
+        self.assertFalse(FotoEjecucion.objects.exists())
+        self.assertEqual(self.archivos_en_disco(), [])
+
+    def test_extension_distinta_de_jpg_y_png_se_rechaza(self):
+        self.subir(self.e.administrador, SimpleUploadedFile("foto.gif", imagen().read()))
+        self.assertFalse(FotoEjecucion.objects.exists())
+
+    def test_mas_de_5_mb_se_rechaza(self):
+        grande = SimpleUploadedFile("grande.jpg", b"0" * (5 * 1024 * 1024 + 1))
+        respuesta = self.subir(self.e.administrador, grande)
+        self.assertIn("5 MB", " ".join(self.mensajes(respuesta)))
+        self.assertFalse(FotoEjecucion.objects.exists())
+
+    def test_la_extension_de_la_ruta_va_en_lista_blanca(self):
+        from .models import ruta_foto
+
+        instancia = FotoEjecucion(ejecucion=self.ejecucion)
+        self.assertTrue(ruta_foto(instancia, "x.png").endswith(".png"))
+        self.assertTrue(ruta_foto(instancia, "x.svg").endswith(".bin"))
+
+    def test_la_foto_numero_11_se_rechaza(self):
+        for _ in range(MAX_FOTOS_POR_EJECUCION):
+            self.foto()
+        respuesta = self.subir(self.e.administrador, imagen())
+        self.assertIn("hasta 10 fotos", " ".join(self.mensajes(respuesta)))
+        self.assertEqual(self.ejecucion.fotos.count(), MAX_FOTOS_POR_EJECUCION)
+
+    def test_el_cupo_suma_antes_y_despues_al_registrar(self):
+        antes = [imagen(f"a{i}.jpg") for i in range(6)]
+        despues = [imagen(f"d{i}.jpg") for i in range(5)]
+        respuesta = self.registrar(fotos_antes=antes, fotos_despues=despues)
+        self.assertEqual(respuesta.status_code, 200)  # vuelve al formulario con el error
+        self.assertEqual(EjecucionMantencion.objects.count(), 1)
+
+    def test_solo_el_administrador_sube(self):
+        for usuario in (self.e.comite, self.e.conserje, self.e.residente):
+            self.client.force_login(usuario)
+            url = reverse("mantenciones:foto_subir", args=[self.ejecucion.pk])
+            self.assertEqual(self.client.post(url, {"etapa": "ANTES", "fotos": [imagen()]}).status_code, 403, usuario)
+        self.assertFalse(FotoEjecucion.objects.exists())
+
+    def test_la_subida_solo_acepta_post(self):
+        self.client.force_login(self.e.administrador)
+        self.assertEqual(self.client.get(reverse("mantenciones:foto_subir", args=[self.ejecucion.pk])).status_code, 405)
+
+    def test_ejecucion_de_otro_condominio_da_404(self):
+        ajeno = Condominio.objects.get(nombre="Ajeno")
+        otra = crear_mantencion(ajeno).registrar_ejecucion(self.e.administrador, timezone.localdate())
+        self.client.force_login(self.e.administrador)
+        respuesta = self.client.post(reverse("mantenciones:foto_subir", args=[otra.pk]), {"etapa": "ANTES", "fotos": [imagen()]})
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertFalse(FotoEjecucion.objects.exists())
+
+    def test_archivo_por_url_directa_segun_rol_y_condominio(self):
+        foto = self.foto()
+        url = reverse("mantenciones:foto", args=[foto.pk])
+        for usuario, esperado in [(self.e.administrador, 200), (self.e.comite, 200), (self.e.conserje, 200),
+                                  (self.e.residente, 403)]:
+            self.client.force_login(usuario)
+            self.assertEqual(self.client.get(url).status_code, esperado, usuario)
+        # Un administrador de OTRO condominio pasa el rol, pero el filtro por condominio le da 404.
+        ajeno = crear_usuario("admin-ajeno@prueba.cl")
+        Membresia.objects.create(
+            usuario=ajeno, condominio=Condominio.objects.get(nombre="Ajeno"), rol=Membresia.Rol.ADMINISTRADOR,
+        )
+        self.client.force_login(ajeno)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_el_archivo_se_sirve_con_cabeceras_seguras(self):
+        foto = self.foto()
+        self.client.force_login(self.e.administrador)
+        respuesta = self.client.get(reverse("mantenciones:foto", args=[foto.pk]))
+        self.assertEqual(respuesta["Content-Type"], "image/jpeg")
+        self.assertEqual(respuesta["X-Content-Type-Options"], "nosniff")
+        self.assertIn("private", respuesta["Cache-Control"])
+        self.assertNotIn("/media/", foto.imagen.name)
+
+    def test_eliminar_borra_fila_archivo_y_audita_la_baja(self):
+        foto = self.foto()
+        with self.captureOnCommitCallbacks(execute=True):
+            foto.eliminar(self.e.administrador)
+        self.assertFalse(FotoEjecucion.objects.exists())
+        self.assertEqual(self.archivos_en_disco(), [])
+        self.assertEqual(self.auditoria(Accion.ELIMINAR).count(), 1)
+
+    @override_settings(FOTOS_INCIDENTES_HABILITADAS=False)
+    def test_con_la_subida_apagada_no_se_escribe_nada(self):
+        respuesta = self.subir(self.e.administrador, imagen())
+        self.assertIn("aún no está habilitada", " ".join(self.mensajes(respuesta)))
+        self.assertFalse(FotoEjecucion.objects.exists())
+        self.assertEqual(self.archivos_en_disco(), [])
+
+    @override_settings(FOTOS_INCIDENTES_HABILITADAS=False)
+    def test_registrar_sin_fotos_funciona_con_la_subida_apagada(self):
+        self.registrar()
+        self.assertEqual(EjecucionMantencion.objects.count(), 2)
+
+    def test_si_falla_la_auditoria_no_quedan_archivos_ni_filas(self):
+        fotos = [("ANTES", imagen("a.jpg")), ("DESPUES", imagen("b.jpg"))]
+        with mock.patch("apps.mantenciones.models.registrar", side_effect=[None, RuntimeError("falla controlada")]):
+            with self.assertRaises(RuntimeError):
+                FotoEjecucion.subir(self.ejecucion, fotos, self.e.administrador)
+        self.assertFalse(FotoEjecucion.objects.exists())
+        self.assertEqual(self.archivos_en_disco(), [])  # ni la foto que sí alcanzó a guardarse

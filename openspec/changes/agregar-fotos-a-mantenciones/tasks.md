@@ -1,13 +1,13 @@
 ## 1. PR 1: modelo, subida y archivo (`Refs #153`)
 
-- [ ] 1.1 Validar este cambio con `openspec validate agregar-fotos-a-mantenciones --strict`
-- [ ] 1.2 Archivar `agregar-mantenciones-obligatorias` (#123) con `/opsx:archive`, en este mismo PR
-- [ ] 1.3 `CampoFotos` en `apps/incidentes/forms.py` con `maximo` y `objeto` como atributos, sin cambiar el comportamiento de incidentes
-- [ ] 1.4 Modelo `FotoEjecucion` con `subir` y `eliminar` (cupo bajo bloqueo, auditoría, archivo borrado si se revierte) y su migración
-- [ ] 1.5 Formulario y vista de subida (`mantenciones:foto_subir`, solo POST, administrador) y vista del archivo con permisos
-- [ ] 1.6 Fotos opcionales en el formulario de registrar la ejecución
-- [ ] 1.7 Pruebas en `apps/mantenciones/tests.py`: archivo falso, más de 5 MB, foto número 11, 403 por rol, 404 de otro condominio, auditoría de subida y baja, subida apagada, reversión que borra el archivo
-- [ ] 1.8 Correr `makemigrations --check`, `python manage.py test apps` y `openspec validate --all --strict`
+- [x] 1.1 Validar este cambio con `openspec validate agregar-fotos-a-mantenciones --strict`
+- [x] 1.2 Archivar `agregar-mantenciones-obligatorias` (#123) con `/opsx:archive`, en este mismo PR
+- [x] 1.3 `CampoFotos` en `apps/incidentes/forms.py` con `maximo` y `objeto` como atributos, sin cambiar el comportamiento de incidentes
+- [x] 1.4 Modelo `FotoEjecucion` con `subir` y `eliminar` (cupo bajo bloqueo, auditoría, archivo borrado si se revierte) y su migración
+- [x] 1.5 Formulario y vista de subida (`mantenciones:foto_subir`, solo POST, administrador) y vista del archivo con permisos
+- [x] 1.6 Fotos opcionales en el formulario de registrar la ejecución
+- [x] 1.7 Pruebas en `apps/mantenciones/tests.py`: archivo falso, más de 5 MB, foto número 11, 403 por rol, 404 de otro condominio, auditoría de subida y baja, subida apagada, reversión que borra el archivo
+- [x] 1.8 Correr `makemigrations --check`, `python manage.py test apps` y `openspec validate --all --strict`
 
 ## 2. PR 2: historial, demo y cierre (`Closes #153`)
 
