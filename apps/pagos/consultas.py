@@ -124,7 +124,8 @@ def encabezado_del_cobro(cobro, visibles):
     empezo = Q(desde__year__lt=periodo.anio) | Q(desde__year=periodo.anio, desde__month__lte=periodo.mes)
     sigue = Q(hasta__isnull=True) | Q(hasta__year__gt=periodo.anio) | Q(hasta__year=periodo.anio, hasta__month__gte=periodo.mes)
     residentes = Residente.objects.filter(empezo, sigue, unidad=cobro.unidad).select_related("usuario")
-    nombres = sorted({r.usuario.get_full_name() or r.usuario.email for r in residentes})
+    # Sin nombre cargado no se cae al correo: el aviso PDF se comparte y es un dato personal (revisión #152).
+    nombres = sorted({r.usuario.get_full_name() or "Sin nombre registrado" for r in residentes})
     hasta_este_periodo = Q(detalle__periodo__anio__lt=periodo.anio) | Q(
         detalle__periodo__anio=periodo.anio, detalle__periodo__mes__lte=periodo.mes
     )

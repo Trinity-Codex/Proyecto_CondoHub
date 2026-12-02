@@ -850,6 +850,15 @@ class EncabezadoYTextosDelAvisoTest(TestCase):
         self.assertEqual(detalle.context["ultimo_pago"], vigente)
         self.assertContains(detalle, "Ana Pérez")
 
+    def test_residente_sin_nombre_no_muestra_su_correo(self):
+        self.e.residente.first_name = self.e.residente.last_name = ""
+        self.e.residente.save()
+        self.assertNotIn(self.e.residente.email, self.texto_aviso())
+        self.assertIn("Sin nombre registrado", self.texto_aviso())
+        detalle = self.client.get(reverse("pagos:cobro_detalle", args=[self.cobro.pk]))
+        # La barra de navegación muestra el correo de quien mira (es el suyo); el bloque «Residente» no debe usarlo.
+        self.assertContains(detalle, '<dd class="col-sm-9">Sin nombre registrado</dd>', html=True)
+
     def test_sin_pagos_dice_sin_pagos_registrados(self):
         self.assertIn("Sin pagos registrados", self.texto_aviso())
         self.client.force_login(self.e.residente)
