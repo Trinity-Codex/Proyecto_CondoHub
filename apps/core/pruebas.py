@@ -69,3 +69,32 @@ def crear_escenario():
     Residente.objects.create(usuario=residente_ajeno, unidad=unidad_ajena, desde=date(2020, 1, 1))
 
     return SimpleNamespace(**locals())
+
+
+def competir(operacion):
+    """
+    Ejecuta la misma operación desde dos conexiones a la vez y devuelve los dos resultados
+    ordenados: "creado" o "rechazado" (ValidationError). Usar en una TransactionTestCase con
+    @skipUnlessDBFeature("has_select_for_update"): SQLite no bloquea filas.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.core.exceptions import ValidationError
+    from django.db import connections
+
+    barrera = Barrier(2)
+
+    def ejecutar():
+        try:
+            barrera.wait(timeout=10)
+            operacion()
+            return "creado"
+        except ValidationError:
+            return "rechazado"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as hilos:
+        resultados = [hilos.submit(ejecutar) for _ in range(2)]
+        return sorted(r.result(timeout=30) for r in resultados)

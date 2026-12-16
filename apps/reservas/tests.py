@@ -2,10 +2,10 @@
 from datetime import date, time, timedelta
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
 
-from apps.core.pruebas import crear_escenario
+from apps.core.pruebas import competir, crear_escenario
 
 from .models import EspacioComun, Reserva
 
@@ -165,3 +165,20 @@ class TextoAmpliadoTest(TestCase):
         for url in (reverse("reservas:espacios"), reverse("reservas:nueva")):
             with self.subTest(url=url):
                 self.assertContains(self.client.get(url), "d-flex flex-wrap gap-2")
+
+
+@skipUnlessDBFeature("has_select_for_update")
+class ReservaConcurrenciaTest(TransactionTestCase):
+    """Dos personas confirman el mismo horario a la vez, con dos conexiones reales a MySQL (RF06)."""
+
+    def test_dos_reservas_simultaneas_dejan_solo_una(self):
+        e = crear_escenario()
+
+        def reservar():
+            Reserva(
+                espacio=e.quincho, unidad=e.a101, solicitante=e.residente,
+                fecha=MANANA, hora_inicio=time(12), hora_fin=time(14),
+            ).confirmar()
+
+        self.assertEqual(competir(reservar), ["creado", "rechazado"])
+        self.assertEqual(Reserva.objects.count(), 1)
