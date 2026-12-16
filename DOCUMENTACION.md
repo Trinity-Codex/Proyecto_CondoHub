@@ -189,9 +189,14 @@ Proyecto_CondoHub/
 │   ├── reservas/             # espacios comunes y reservas
 │   ├── incidentes/           # incidentes de los residentes
 │   ├── notificaciones/       # notificaciones en el sitio y por correo (patrón Observer)
-│   ├── gastos/               # períodos, egresos, emisión (patrón Strategy) y reporte de morosidad
-│   ├── pagos/                # estado de cuenta del residente, cobranza y registro de pagos
-│   └── proveedores/          # proveedores del condominio (RUT validado)
+│   ├── gastos/               # períodos, egresos, emisión (Strategy), fondo de reserva, ítems y morosidad
+│   ├── pagos/                # estado de cuenta, cobranza, pagos, aviso de cobro y comprobante en PDF
+│   ├── proveedores/          # proveedores del condominio (RUT validado)
+│   ├── auditoria/            # registro inmutable de cambios sobre dinero, roles y datos personales
+│   ├── privacidad/           # aviso de privacidad, derechos del titular y descarga de mis datos
+│   ├── cartera/              # vista consolidada del administrador general
+│   ├── rendicion/            # rendición mensual al comité
+│   └── mantenciones/         # mantenciones periódicas, certificados, fotos y alertas
 ├── templates/                # base.html (diseño común), formularios, paginación, errores
 ├── static/                   # CSS propio, ícono y manifest de la PWA
 ├── docs/                     # script SQL y guías
@@ -337,6 +342,7 @@ Cambios respecto del modelo ER del Informe 2:
 | `gasto_comun` | `PeriodoGasto` (un mes) + `Egreso` (cada gasto, con proveedor opcional) | Se registran los egresos reales y el total se calcula; un período emitido ya no se modifica |
 | `detalle_gasto_comun` | `DetalleGastoComun` (lo que paga cada unidad) | Separa la parte de los gastos y la del fondo de reserva; una unidad con cobros no se puede borrar (`RESTRICT`) |
 | `pago` | `Pago`, varios por cobro | Permite **abonos parciales**; el cobro pasa a PAGADO solo cuando los pagos cubren el total |
+| — | `RegistroAuditoria`, `SolicitudTitular`, `MovimientoFondo`, `ItemCobro`, `LineaCobro`, `AsignacionCartera` y `Mantencion` (con sus ejecuciones, fotos y alertas) | Módulos del PMV: auditoría, derechos del titular, fondo de reserva, cargos adicionales, cartera y mantenciones |
 | — | `Proveedor` | Empresas que prestan servicios, con RUT validado; se desactivan en vez de borrarse |
 
 ---
@@ -420,11 +426,13 @@ Además del informe: gestión de **proveedores** vinculados a los egresos (#9).
 python manage.py test apps
 ```
 
-243 pruebas (todas deben pasar antes de abrir un Pull Request) que cubren: RUT, inicio de sesión,
+Más de 1.100 pruebas en las 15 aplicaciones (todas deben pasar antes de abrir un Pull Request; el total
+exacto sale al final de cada ejecución) que cubren: RUT, inicio de sesión,
 perfil, alta de usuarios, condominio activo, permisos por rol, aislamiento entre condominios,
 comunicados por edificio, reglas de reserva y superposición, incidentes, patrón Observer (sitio y
 correo), prorrateo y redondeo exacto (patrón Strategy), emisión, estado de cuenta, pagos totales,
-parciales y en exceso, reporte de morosidad y CSV, proveedores y redirecciones seguras.
+parciales y en exceso, anulación de pagos, reporte de morosidad y CSV, documentos PDF, proveedores,
+auditoría, privacidad, cartera, rendición, mantenciones, concurrencia y redirecciones seguras.
 `apps/core/pruebas.py` tiene `crear_escenario()` para escribir pruebas nuevas rápido.
 
 En cada push y Pull Request, GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) levanta un

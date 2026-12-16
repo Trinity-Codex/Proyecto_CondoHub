@@ -555,6 +555,7 @@ class FotosEjecucionTest(TestCase):
         self.assertEqual(respuesta["X-Content-Type-Options"], "nosniff")
         self.assertIn("private", respuesta["Cache-Control"])
         self.assertNotIn("/media/", foto.imagen.name)
+        b"".join(respuesta.streaming_content)  # leerla la cierra: en Windows, abierta, impide borrar la carpeta temporal
 
     def test_eliminar_borra_fila_archivo_y_audita_la_baja(self):
         foto = self.foto()

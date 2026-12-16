@@ -29,8 +29,9 @@
     td { padding: 4pt; vertical-align: top; }
     .derecha { text-align: right; }
     .pie { font-size: 8pt; color: #6b7785; text-align: center; }
+    {# Reglas propias de cada documento: van DENTRO de <style>, sin repetir la etiqueta. Fuera, se imprimen como texto. #}
+    {% block estilos %}{% endblock %}
   </style>
-  {% block estilos %}{% endblock %}
 </head>
 <body>
   {# Encabezado con tabla porque xhtml2pdf no admite flexbox (solo en PDF, nunca en páginas web). #}

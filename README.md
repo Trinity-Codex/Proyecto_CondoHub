@@ -65,6 +65,11 @@ Todos con la clave **`condohub2026`**:
 | Reservas | Disponibilidad por fecha y reservas **sin superposición de horarios** | RF05, RF06 |
 | Incidentes | Reportar incidentes y cambiar su estado (recibido → en proceso → resuelto) | RF07, RF08 |
 | Notificaciones | Campana y correo con los avisos de cada módulo (**Observer**) | RF10 |
+| Auditoría | Registro inmutable de los cambios sobre dinero, roles y datos personales | — |
+| Privacidad | Aviso de privacidad, solicitudes del titular y descarga de mis datos | — |
+| Cartera | Vista consolidada de los condominios del administrador general | — |
+| Rendición | Rendición mensual al comité | — |
+| Mantenciones | Mantenciones periódicas con certificados, fotos y alertas de vencimiento | — |
 
 Los 12 requerimientos funcionales del Informe 2 están implementados (trazabilidad en la
 [sección 7 de DOCUMENTACION.md](DOCUMENTACION.md#7-trazabilidad-con-el-informe-2)). Las mejoras de la
@@ -76,7 +81,8 @@ fase 2 están en los [Issues](https://github.com/Trinity-Codex/Proyecto_CondoHub
 python manage.py test apps
 ```
 
-243 pruebas; GitHub Actions las ejecuta con MySQL 8 en cada Pull Request.
+Más de 1.100 pruebas en las 15 aplicaciones; GitHub Actions las ejecuta con MySQL 8 en cada Pull Request.
+Sin MySQL, `USE_SQLITE=1` permite una ejecución rápida que omite las pruebas propias de MySQL.
 
 ## Documentación
 

@@ -859,6 +859,13 @@ class EncabezadoYTextosDelAvisoTest(TestCase):
         # La barra de navegación muestra el correo de quien mira (es el suyo); el bloque «Residente» no debe usarlo.
         self.assertContains(detalle, '<dd class="col-sm-9">Sin nombre registrado</dd>', html=True)
 
+    def test_el_pdf_no_muestra_sus_reglas_de_estilo(self):
+        # Caso CN-17 de la validación final: el CSS propio del aviso salía impreso al inicio de la página.
+        texto = self.texto_aviso()
+        for fragmento in ("font-size", "padding", "margin", "{", "}"):
+            with self.subTest(fragmento=fragmento):
+                self.assertNotIn(fragmento, texto)
+
     def test_sin_pagos_dice_sin_pagos_registrados(self):
         self.assertIn("Sin pagos registrados", self.texto_aviso())
         self.client.force_login(self.e.residente)
