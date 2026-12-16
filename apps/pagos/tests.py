@@ -6,13 +6,13 @@ from pypdf import PdfReader
 from unittest import mock
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.utils import timezone
 from django.urls import reverse
 
 from apps.auditoria.models import RegistroAuditoria
 from apps.condominios.models import Membresia, Residente
-from apps.core.pruebas import crear_escenario, crear_usuario
+from apps.core.pruebas import competir, crear_escenario, crear_usuario
 from apps.core.templatetags.condohub import pesos
 from apps.gastos.models import DetalleGastoComun, Egreso, ItemCobro, PeriodoGasto
 from apps.gastos.reportes import anotar_pagado, generar_reporte
@@ -859,6 +859,13 @@ class EncabezadoYTextosDelAvisoTest(TestCase):
         # La barra de navegación muestra el correo de quien mira (es el suyo); el bloque «Residente» no debe usarlo.
         self.assertContains(detalle, '<dd class="col-sm-9">Sin nombre registrado</dd>', html=True)
 
+    def test_el_pdf_no_muestra_sus_reglas_de_estilo(self):
+        # Caso CN-17 de la validación final: el CSS propio del aviso salía impreso al inicio de la página.
+        texto = self.texto_aviso()
+        for fragmento in ("font-size", "padding", "margin", "{", "}"):
+            with self.subTest(fragmento=fragmento):
+                self.assertNotIn(fragmento, texto)
+
     def test_sin_pagos_dice_sin_pagos_registrados(self):
         self.assertIn("Sin pagos registrados", self.texto_aviso())
         self.client.force_login(self.e.residente)
@@ -894,3 +901,21 @@ class EncabezadoYTextosDelAvisoTest(TestCase):
             for nombre in ("pagos:aviso_cobro", "pagos:cobro_detalle"):
                 with self.subTest(usuario=usuario, ruta=nombre):
                     self.assertEqual(self.client.get(reverse(nombre, args=[self.cobro.pk])).status_code, estado)
+
+
+@skipUnlessDBFeature("has_select_for_update")
+class PagoConcurrenciaTest(TransactionTestCase):
+    """Dos clics registran el pago total del mismo cobro a la vez, con dos conexiones reales a MySQL (RF04)."""
+
+    def test_dos_pagos_totales_simultaneos_dejan_solo_uno(self):
+        e = crear_escenario()
+        periodo = PeriodoGasto.objects.create(
+            condominio=e.condominio, anio=2026, mes=10, estado=PeriodoGasto.Estado.EMITIDO
+        )
+        cobro = DetalleGastoComun.objects.create(periodo=periodo, unidad=e.a101, monto=1000, monto_fondo_reserva=50)
+        self.assertEqual(
+            competir(lambda: Pago.registrar(cobro, monto=1050, registrado_por=e.administrador)), ["creado", "rechazado"]
+        )
+        self.assertEqual(Pago.objects.count(), 1)
+        cobro.refresh_from_db()
+        self.assertEqual(cobro.estado, Estado.PAGADO)
