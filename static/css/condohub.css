@@ -543,3 +543,21 @@ footer {
   border: 1px solid #c9d6e3; border-radius: 0.5rem; padding: 2px; background: #fff;
 }
 .vista-previa-portada { display: block; width: 100%; max-height: 140px; object-fit: cover; border-radius: 0.5rem; }
+
+/*
+  Objetivos táctiles en celular y tablet. La medición en 375 px encontró botones de 38 px, btn-sm de 31 px
+  y enlaces sueltos de 18 a 22 px. Mínimo usado: 44x44 px (WCAG 2.5.5 AAA y Apple HIG); el piso AA es 24 px (2.5.8).
+  Se agranda el relleno, no la letra: en computador con mouse (pointer: fine y ≥ 768 px) nada cambia.
+*/
+@media (max-width: 767.98px), (pointer: coarse) {
+  .btn { --bs-btn-padding-y: 0.5625rem; min-width: 44px; }
+  .btn-sm, .btn-group-sm > .btn { --bs-btn-padding-y: 0.65625rem; }
+  .form-control, .form-select, .navbar-toggler, .chip { min-height: 44px; }
+  .page-link { --bs-pagination-padding-y: 0.5625rem; min-width: 44px; text-align: center; }
+  .navbar-nav .nav-link, .dropdown-item { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+  /* Casillas: el área táctil es la etiqueta; la casilla baja lo mismo para seguir alineada con el texto. */
+  .form-check-label { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+  .form-check-input { margin-top: calc(0.625rem + 0.25em); }
+  .breadcrumb-item a, .enlace-tactil, .chips-limpiar, summary { display: inline-block; padding-top: 0.75rem; padding-bottom: 0.75rem; }
+  summary { display: list-item; }
+}

@@ -29,7 +29,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
-  <link href="{% static 'css/condohub.css' %}?v=20261119b" rel="stylesheet">
+  <link href="{% static 'css/condohub.css' %}?v=20261221" rel="stylesheet">
   {# PWA: permite "instalar" el sitio en el celular como una app (RNF03). #}
   <script>if (window.isSecureContext && "serviceWorker" in navigator) navigator.serviceWorker.register("{% url 'core:service_worker' %}", {updateViaCache: "none"}).catch(error => console.warn("CondoHub: no se pudo activar el modo sin conexión.", error));</script>
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
@@ -254,7 +254,7 @@
 {# El aviso de privacidad (#51) se enlaza en el pie: se ve con y sin sesión, también en el inicio de sesión. #}
 <footer class="py-3 text-center text-muted small border-top">
   CondoHub · Plataforma de gestión de condominios · Trinity Codex
-  · <a class="link-secondary" href="{% url 'privacidad:aviso' %}">Aviso de privacidad</a>
+  · <a class="link-secondary enlace-tactil" href="{% url 'privacidad:aviso' %}">Aviso de privacidad</a>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
