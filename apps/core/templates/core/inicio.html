@@ -87,7 +87,7 @@
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-megaphone"></i> Últimos comunicados</span>
-        <a href="{% url 'comunicados:lista' %}" class="small">Ver todos</a>
+        <a href="{% url 'comunicados:lista' %}" class="small enlace-tactil">Ver todos</a>
       </div>
       <ul class="list-group list-group-flush">
         {% for c in comunicados %}
@@ -110,7 +110,7 @@
     <div class="card">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-tools"></i> Incidentes por atender</span>
-        <a href="{% url 'incidentes:lista' %}" class="small">Ver todos</a>
+        <a href="{% url 'incidentes:lista' %}" class="small enlace-tactil">Ver todos</a>
       </div>
       <ul class="list-group list-group-flush">
         {% for i in incidentes_pendientes %}
@@ -131,7 +131,7 @@
     <div class="card mb-4 {% if mi_deuda %}border-danger{% else %}border-success{% endif %}">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-wallet2"></i> Mi deuda</span>
-        <a href="{% url 'pagos:estado_cuenta' %}" class="small">Ver estado de cuenta</a>
+        <a href="{% url 'pagos:estado_cuenta' %}" class="small enlace-tactil">Ver estado de cuenta</a>
       </div>
       <div class="card-body">
         {% if mi_deuda %}
@@ -145,7 +145,7 @@
     <div class="card mb-4">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-calendar-check"></i> Mis próximas reservas</span>
-        <a href="{% url 'reservas:mis_reservas' %}" class="small">Ver todas</a>
+        <a href="{% url 'reservas:mis_reservas' %}" class="small enlace-tactil">Ver todas</a>
       </div>
       <ul class="list-group list-group-flush">
         {% for r in mis_reservas %}
@@ -161,7 +161,7 @@
     <div class="card">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-tools"></i> Mis incidentes abiertos</span>
-        <a href="{% url 'incidentes:lista' %}" class="small">Ver todos</a>
+        <a href="{% url 'incidentes:lista' %}" class="small enlace-tactil">Ver todos</a>
       </div>
       <ul class="list-group list-group-flush">
         {% for i in mis_incidentes %}

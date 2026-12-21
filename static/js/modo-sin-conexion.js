@@ -1,6 +1,6 @@
 // Cambiar la versión si cambia la estrategia de caché o los estáticos sin hash.
 const prefijoCache = "condohub-pwa:";
-const cacheActual = prefijoCache + "v1:" + archivosPublicos.join("|");
+const cacheActual = prefijoCache + "v2:" + archivosPublicos.join("|");
 const urlsPublicas = new Set(archivosPublicos.map(ruta => new URL(ruta, self.location.origin).href));
 
 self.addEventListener("install", evento => {
